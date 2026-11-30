@@ -2,7 +2,7 @@
 
 日常开发按 CPU 架构创建工程，例如 `aster init my-app --template hello --id com.example.hello --target riscv`，之后执行 `aster build my-app`。在立创 ESP32-S3 实战派上选 `xtensa`，在鱼鹰光电 P4C5 和 FAKE POD NANO PRO 上选 `riscv`。可通过串口部署，或用 `aster sim --profile osptek-p4 --app 工程目录` 在桌面调试。模拟器执行 WASM，实机执行对应架构的 AOT。串口 `aster deploy` 传输一个已构建的 AST，包内 `assets` 随包安装。商城可额外安装独立资源树；桌面 `aster sim --resources` 可将同一资源树导入虚拟 SD。详见[开发包使用说明](使用说明.md)。
 
-适用版本：SDK ABI **4.6.0**；应用 CPU 目标为 **xtensa**（ESP32-S3）与 **riscv**（ESP32-P4、ESP32-S31，RV32 ILP32F）。P4 和 lckfb 已验证显示、触摸、串口安装及商城下载。源码契约基线见 `contract/lock.json`；已发布的便携包与组件版本见 [配套组件](development-kit.md)。源码模拟器可调试声明 ABI 4.6 的通用逻辑，系统播放器后端和蓝牙音频链路由实机验证。应用编译使用 `--target`；设备固件由 `aster firmware` 管理。4.x 不兼容 3.x，旧应用需重新编译。
+适用版本：SDK ABI **4.7.0**；应用 CPU 目标为 **xtensa**（ESP32-S3）与 **riscv**（ESP32-P4、ESP32-S31，RV32 ILP32F）。P4 和 lckfb 已验证显示、触摸、串口安装及商城下载。源码契约基线见 `contract/lock.json`；已发布的便携包与组件版本见 [配套组件](development-kit.md)。源码模拟器可调试声明 ABI 4.7 的通用逻辑，系统播放器后端和蓝牙音频链路由实机验证。应用编译使用 `--target`；设备固件由 `aster firmware` 管理。4.x 不兼容 3.x，旧应用需重新编译。
 
 本文是独立开发所需的完整参考：创建工程、配置、生命周期、绘图、输入、资源、设备接口、构建、部署及排错。本文中的类型和函数签名来自此版本 SDK 的公开契约。阅读本文即可编写 APP；不需要再读取固件代码、SDK 头文件、模板代码或工具实现。编译器会自动使用 SDK 自带的头文件和辅助库。
 
@@ -692,7 +692,7 @@ SDK 自带 `apps/imucube`：30 FPS 六轴采样、彩色 3D 立方体、重力�
 
 appmgr 需要 appmgr 权限：count 返回安装数；list 用 `aster_app_info_t` version=2 获取 ID、名称、状态、分类和图标信息。start 是单 APP 的切换，调用方会先 stop/destroy，然后启动目标，不是并行启动后台 APP；拒绝启动自己。uninstall 拒绝删除自己或正在运行/暂停的应用。
 
-当前 ABI 为 4.6.0。TCP/UDP 见第 15 节，HTTP/HTTPS 见第 16 节，MP3 流见第 17 节，MQTT 见第 18 节，WebSocket 见第 19 节。应用继续调用原来的函数名，SDK 转到 `aster_net_*`。网络句柄状态变化通过 `ASTER_EVENT_SYS` / `ASTER_SYS_NET_STATE` 通知，见第 5 节。DNS 在连接或发送时解析。Wi-Fi 仍使用 `wifi` 能力和权限。
+当前 ABI 为 4.7.0。TCP/UDP 见第 15 节，HTTP/HTTPS 见第 16 节，MP3 流见第 17 节，MQTT 见第 18 节，WebSocket 见第 19 节。应用继续调用原来的函数名，SDK 转到 `aster_net_*`。网络句柄状态变化通过 `ASTER_EVENT_SYS` / `ASTER_SYS_NET_STATE` 通知，见第 5 节。DNS 在连接或发送时解析。Wi-Fi 仍使用 `wifi` 能力和权限。
 
 其他不存在的接口：没有公开蓝牙通信、线程创建、异步任务通用框架、桌面式文件选择器、原生输入框/键盘、UI 控件树。需要这些功能时在现有能力内自行实现交互，或提出明确 SDK 扩展需求。
 
@@ -2452,7 +2452,7 @@ ASTER_I("aster_ws_close") int32_t aster_ws_close(uint32_t handle);
 
 配额与边界：全设备只有一个 WebSocket 客户端（与诊断 CLI 共用），占用时 connect 返回明确错误而不是排队；它的 TCP 连接与 HTTP/MQTT/TCP-UDP/CLI 共用两个全局传输名额，WSS 与 HTTPS/MQTTS 共用一个已验证 TLS 名额。单条消息最大 4096 字节；不能依据远端声明的长度分配缓存，超限在帧头阶段拒绝。证书由设备管理员信任源校验，APP 无跳过校验选项；WSS 需要已同步的时钟。
 
-完整工程见 `apps/ws-echo`。模拟器默认连 `127.0.0.1:17880`。真机把 URL 改成设备能访问的地址。当前 ABI 为 4.6.0。
+完整工程见 `apps/ws-echo`。模拟器默认连 `127.0.0.1:17880`。真机把 URL 改成设备能访问的地址。当前 ABI 为 4.7.0。
 
 
 ## ABI 4.2 内存音效加载（本地源码候选）
@@ -2640,3 +2640,98 @@ APP 在 manifest 中设置 `abi_min = "4.6"` 并声明 `audio-in`。`aster_audio
 每帧调用 `aster_audio_capture_read(handle, buf, sizeof(buf))`，每次提供整数个 PCM 帧的空间。正数是本次字节数，拷贝后由 APP 持有。返回 `ASTER_EAGAIN` 时让出控制，等下一帧。采集设备按自己的采样时钟持续运行。正常停止先调 `aster_audio_capture_finish(handle)`，继续读到 0，再调 `aster_audio_capture_close(handle)`。缓冲溢出时可以先读完连续有效的数据，随后收到 `ASTER_ENOSPC`。中途退出可以直接 close 丢弃尾部，运行时会在 APP 卸载时兜底释放。
 
 录制 WAV 按采样数计算时长，最终回填 RIFF 和 data 长度。存放到 SD 公共目录需要 `fs` 和 `sd` 权限。桌面模拟器通过 `--pcm-input` 提供测试音频，实机参数以 open 返回的格式为准。
+
+
+## ABI 4.7 图形加速和 APP CLI
+
+使用下列任一导入的应用应声明 `abi_min = "4.7"`。固件和模拟器会先解析导入，再开始执行 APP。ABI 4.7 的无后端设备仍可加载这类 APP，功能查询返回零，直接调用返回 `ASTER_ENOTSUP`。
+
+### RGB565 光栅加速
+
+```toml
+[app]
+abi_min = "4.7"
+optional = ["graphics-accel"]
+```
+
+启动时检查 `aster_system_has_feature(ASTER_FEATURE_GRAPHICS_ACCEL)`。存在时把 `aster_gfx_accel_info_t` 清零，填写 `size` 和 `version = ASTER_GFX_ACCEL_VERSION`，再调用 `aster_gfx_accel_get_info(&info, sizeof(info))`。当前 profile 为 `ASTER_GFX_ACCEL_RASTER565`。从 `info` 读取最大宽高、每条带的像素上限和指令数量上限。默认仍以 `aster build --target riscv` 或 `--target xtensa` 打包。
+
+`aster_gfx_accel_render(&tile, sizeof(tile))` 同步绘制一条 RGB565 图块。APP 填写完整视口宽高、半开行范围 `[first_row, end_row)`、投影中心及输出缓冲。输出缓冲从条带第一像素开始，连续存储 `width * (end_row - first_row)` 个小端 RGB565 字。所有内部地址是 `(uint32_t)(uintptr_t)ptr` 生成的 WASM 内存偏移。保留空数组时，相应计数填零。调用成功后，APP 用现有 surface/flush 接口呈现。返回负值时原输出保持不变，APP 用软件路径绘制这条带。
+
+- 多边形使用屏幕空间 16.16 顶点，按绕序排列。位置范围为 ±8192 像素。按 `active` 的索引顺序绘制。普通三角形和凸多边形均可用，非凸面建议先在 APP 中三角剖分。提交多边形时材质的 `span_count` 填零。
+- RGB565 透视材质使用固定点梯度。以像素的 16.16 坐标减去 `center_x/y` 得到 `dx/dy`，深度为 `depth_base + mul(dx, depth_x) + mul(dy, depth_y)`，`mul(a,b) = (a*b)>>16`。U/V 射线使用对应梯度和截距；透视因子为 `(0x40000000 / ((depth >> 7) & 0xffff)) << 3`，分母为零时用 `0x7fffffff << 3` 的 32 位结果。纹理坐标为射线乘透视因子后加 `base_u/v`，再限制到 `0..max_u/v`。纹理行宽为 `1 << width_shift`，`max_u/v` 是 16.16 上界。`ASTER_RASTER_CLEAR` 可为未写入且正深度的像素写黑色与深度 1。
+- 每个索引纹理 draw 之后的连续 `span_count` 条命令共享纹理、色表、采样掩码及步进量。每条命令只覆盖一行，`offset` 相对图块起点。U/V 为 16.16，深度高位写入 Z16，色表索引用 `(texel << 5) | max(0, tone >> 8)`。色键和有符号深度是互斥选项。
+- 工作深度和颜色从零开始，默认只写回颜色。用 `ASTER_RASTER_COPY_DEPTH` 时另外提供与颜色区分开的 Z16 输出缓冲。背后使用鱼鹰板原生 CPU 和按需 SRAM 绘制，当前源码模拟器执行软件回退。
+
+当 `info.profiles` 包含 `ASTER_GFX_ACCEL_RASTER565_PAIR` 时，可用 `aster_gfx_accel_render_batch(tiles, ASTER_RASTER_PAIR_TILES)` 一次提交两个同样格式的条带。描述符是连续的数组，每个元素的 `size` 填写结构体大小。两块条带的颜色及深度输出范围彼此独立，输入在同步调用期间保持有效。两个都绘制成功才写回，失败时两块原输出均保留，可依次单块加速或用软件回退。APP 可以按估算工作量配对；核心选择由板级后端决定。缺少该 profile 时直接使用单块路径。
+
+如果后端还报告 `ASTER_GFX_ACCEL_RASTER565_INDEXED_RUNS`，可在条带的 `flags` 设置 `ASTER_RASTER_INDEXED_RUNS`，用 `aster_raster_indexed_run_t` 数组替换逐行 span。每段给出相对图块的起始行、行数、左右边增量及左边插值起点。边界使用整数像素，每行按整数步长推进，在误差累积跨过分母时再进一格。边起点 x 的范围为 ±131072，横向步长范围为 ±65536。分母须为 1 到 65535，误差和余量均小于分母。属性用原来的横向步长和段内纵向步长推进，结果和提交等价的逐行 span 一致。计数字段此时表示段数，缺少 profile 时继续发送 span。单块和双块调用使用同一种描述符。
+
+#### 接入已有 3D 引擎
+
+1. 应用启动时查询并缓存 `info.profiles` 与尺寸上限，建立同样可由软件绘制的图块。
+2. 每帧由引擎更新场景并完成投影和裁剪，将屏幕坐标下的多边形、纹理和模型扫描线写进图块描述。
+3. 以支持的最快路径绘制图块。成对提交失败后，两块都可重新用单块接口绘制，单块失败则由引擎补写对应区域。
+4. 图块写入同一张 RGB565 帧缓冲。写完一帧再用原有 surface 接口提交显示。
+
+下面的分发函数假定引擎已按查询到的上限生成两个图块，并保留了对应的软件绘制入口。
+
+```c
+#include <aster/aster.h>
+
+static uint32_t raster_profiles;
+
+/* 使用引擎自己的软件绘图入口，将指定条带写入原帧缓冲。 */
+void draw_tile_in_software(const aster_gfx_accel_tile_t *tile);
+
+static void init_raster(void)
+{
+    aster_gfx_accel_info_t info = {
+        .size = sizeof(info), .version = ASTER_GFX_ACCEL_VERSION
+    };
+    if (aster_system_has_feature(ASTER_FEATURE_GRAPHICS_ACCEL) &&
+        aster_gfx_accel_get_info(&info, sizeof(info)) == ASTER_OK)
+        raster_profiles = info.profiles;
+}
+
+static void draw_tile_pair(const aster_gfx_accel_tile_t tiles[2])
+{
+    if ((raster_profiles & ASTER_GFX_ACCEL_RASTER565_PAIR) &&
+        aster_gfx_accel_render_batch(tiles, ASTER_RASTER_PAIR_TILES) == ASTER_OK)
+        return;
+
+    for (unsigned i = 0; i < 2; i++) {
+        if (!(raster_profiles & ASTER_GFX_ACCEL_RASTER565) ||
+            aster_gfx_accel_render(&tiles[i], sizeof(tiles[i])) != ASTER_OK)
+            draw_tile_in_software(&tiles[i]);
+    }
+}
+```
+
+### APP CLI
+
+```toml
+[app]
+abi_min = "4.7"
+optional = ["cli"]
+permissions = ["cli"]
+```
+
+查询 `ASTER_FEATURE_CLI`。用 `aster_cli_exec(command, length, output, capacity)` 执行一条命令。命令最多 96 字节，`length` 不含 NUL，输出缓冲至少为 `ASTER_CLI_OUTPUT_MIN`。返回 `ASTER_OK` 后可读到 NUL 结尾的结果。无权限返回 `ASTER_EPERM`，参数错误返回 `ASTER_EINVAL`，输出过小返回 `ASTER_ENOSPC`。
+
+- `aster sys info` 返回板型、SoC、频率、核心数和 ABI。
+- `aster power status` 返回电源操作待处理标志和上次结果。
+- `aster ui volume` 查询音量。`aster ui volume 50` 将音量设为 50%。
+- `aster wifi reconnect` 排队重连，返回 `queued=1`。需在 `permissions` 同时声明 `wifi`，实际结果从 Wi-Fi 状态接口读取。
+
+```c
+static const char command[] = "aster ui volume 50";
+char result[ASTER_CLI_OUTPUT_MIN];
+if (aster_system_has_feature(ASTER_FEATURE_CLI)) {
+    int rc = aster_cli_exec(command, sizeof(command) - 1, result, sizeof(result));
+    if (rc == ASTER_OK)
+        aster_log(1, result, (uint32_t)strlen(result));
+}
+```
+
+APP CLI 使用固件维护的命令清单，仅处理一条简单命令。串口管理命令仍由系统控制台处理。

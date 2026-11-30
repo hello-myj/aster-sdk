@@ -1,6 +1,6 @@
 # Aster SDK
 
-应用开发仓库。代码包含 `<aster/aster.h>`，通过 `aster_*` 调用设备功能。当前 ABI 为 4.6.0，CPU 目标为 `xtensa`（ESP32-S3）和 `riscv`（ESP32-P4、ESP32-S31）。3.x 包需要用本 SDK 重新编译后再安装。
+应用开发仓库。代码包含 `<aster/aster.h>`，通过 `aster_*` 调用设备功能。当前 ABI 为 4.7.0，CPU 目标为 `xtensa`（ESP32-S3）和 `riscv`（ESP32-P4、ESP32-S31）。3.x 包需要用本 SDK 重新编译后再安装。
 
 网络代码继续调用 `aster_network_*`、`aster_http_*`、`aster_mqtt_*`、`aster_ws_*`。这些函数在 `lib/aster/aster_netlib.c` 里转到六个导入：`aster_net_info`、`aster_net_open`、`aster_net_io`、`aster_net_status`、`aster_net_cancel`、`aster_net_close`。仅使用上述网络接口时，最低 ABI 可设为 4.0。使用后续新增导入时，按所用接口提高 `abi_min`；例如系统播放器的蓝牙设备枚举需要 4.5。
 
@@ -83,3 +83,5 @@ python -m unittest discover -s tests -v
 发布步骤见 [docs/release.md](docs/release.md)。命令说明见 [docs/sdk-cli.md](docs/sdk-cli.md)。许可见 [NOTICE.md](NOTICE.md)。
 
 便携 SDK 4.5.0 提供 Windows x64、Linux x64 开发工具，并引用固件 4.5.0 与 Windows 模拟器 1.1.0。首次开机需要的离线 SD 卡包可从固件 Release 下载。[SDK 下载](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v4.5.0) · [固件与资源](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v4.5.0)
+
+ABI 4.7 增加可选的 RGB565 光栅加速和 APP CLI。能力查询、软件回退和命令格式见[开发手册](docs/app-development.md#abi-47-图形加速和-app-cli)。

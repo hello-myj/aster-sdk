@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "xtensa",
   "product": "aster",
-  "abi": "4.6.0",
+  "abi": "4.7.0",
   "system": "zephyr",
   "cpu": "xtensa",
   "aot_target": "xtensa",
@@ -31,7 +31,9 @@
     "websocket",
     "audio-effects",
     "audio-effects-memory",
-    "media-player"
+    "media-player",
+    "graphics-accel",
+    "cli"
   ],
   "deployment": {
     "transport": "serial",

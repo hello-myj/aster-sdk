@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "product": "aster",
-  "abi": "4.6.0",
+  "abi": "4.7.0",
   "imports": {
     "env": [
       "__cxa_allocate_exception",
@@ -47,6 +47,7 @@
       "aster_audio_stream_write",
       "aster_cam_info",
       "aster_cam_read",
+      "aster_cli_exec",
       "aster_display_count",
       "aster_display_get_info",
       "aster_fs_close",
@@ -60,6 +61,9 @@
       "aster_fs_stat",
       "aster_fs_unlink",
       "aster_fs_write",
+      "aster_gfx_accel_get_info",
+      "aster_gfx_accel_render",
+      "aster_gfx_accel_render_batch",
       "aster_gfx_bmp_free",
       "aster_gfx_bmp_load",
       "aster_gfx_exec",
@@ -155,6 +159,10 @@
     ]
   },
   "signatures": {
+    "aster_gfx_accel_get_info": "(ii)i",
+    "aster_gfx_accel_render": "(ii)i",
+    "aster_gfx_accel_render_batch": "(ii)i",
+    "aster_cli_exec": "(iiii)i",
     "aster_player_bt_list": "(ii)i",
     "aster_player_get_info": "(ii)i",
     "aster_player_control": "(ii)i",
@@ -289,6 +297,8 @@
     "audio-effects": 21,
     "audio-effects-memory": 22,
     "media-player": 23,
+    "graphics-accel": 24,
+    "cli": 25,
     "storage.app": 11
   }
 }

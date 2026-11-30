@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "riscv",
   "product": "aster",
-  "abi": "4.6.0",
+  "abi": "4.7.0",
   "system": "esp-idf",
   "cpu": "riscv32",
   "aot_target": "riscv32",
@@ -31,7 +31,9 @@
     "audio-effects",
     "audio-effects-memory",
     "media-player",
-    "storage.app"
+    "storage.app",
+    "graphics-accel",
+    "cli"
   ],
   "deployment": {
     "transport": "serial",

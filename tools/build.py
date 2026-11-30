@@ -35,7 +35,7 @@ The app declares itself in app.toml:
   initial_memory = 262144       # optional: wasm linear memory bytes
   max_memory     = 524288       # optional
   requires   = ["display"]      # optional: hard capability deps checked at launch
-  permissions = ["fs"]          # optional: enforced since ABI 1.2 (fs/kv/appmgr/sd)
+  permissions = ["fs"]          # optional: enforced since ABI 1.2 (fs/kv/appmgr/sd/wifi/net/cli)
   sources = ["src/main.c"]      # optional: defaults to every .c under src/
 """
 from __future__ import annotations
@@ -100,7 +100,7 @@ VALID_CATEGORIES = {"game", "tool", "system"}
 # verifier has to run anywhere). Two values and no "any": an absent key is how
 # a package says "follow the panel" (see ASTER_ORIENT_ANY in aster_pkg.h).
 VALID_ORIENTATIONS = aster_board.ORIENTATIONS
-VALID_PERMS = {"fs", "kv", "appmgr", "sd", "wifi", "net"}
+VALID_PERMS = {"fs", "kv", "appmgr", "sd", "wifi", "net", "cli"}
 
 
 # ---------- toolchain discovery (env -> repo-bundled -> /opt -> PATH) ----------
