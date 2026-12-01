@@ -41,6 +41,8 @@ ABI 4.4 起提供可选 `media-player` 服务，先读手册文末 ABI 4.4 节�
 
 安装前用 `aster verify PACKAGE` 读取包内架构、`supported_boards` 和 `requires`。串口 `aster deploy` 接受一个 AST；独立资源目录走商城安装或桌面 `aster sim --resources`。示例的最低 ABI 以其 `app.toml` 为准。
 
+桌面简介写在 `[app].description`，限单行 127 个 UTF-8 字节。图标用 `[app].icon` 指向 ASTI 文件，例如 `assets/icon.bin`。安装包的简介和图标随应用覆盖安装更新。完整的清单字段见 [APP 开发手册](../../../docs/app-development.md)。
+
 录音机和语音输入从 ABI 4.6 起使用手册的连续麦克风接口。声明 `audio-in`，打开时读取实际 PCM 格式，按帧非阻塞读取，停止后排空并关闭。写 SD 卡声明 `fs` 和 `sd`。
 
 

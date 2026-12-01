@@ -74,7 +74,7 @@ orientation = "landscape"
 ## 更新契约
 
 ```bash
-python tools/import_contract.py /path/to/aster-contract-4.5.0.zip
+python tools/import_contract.py /path/to/aster-contract-4.7.0.zip
 python -m unittest discover -s tests -v
 ```
 
@@ -84,4 +84,4 @@ python -m unittest discover -s tests -v
 
 便携 SDK 4.5.0 提供 Windows x64、Linux x64 开发工具，并引用固件 4.5.0 与 Windows 模拟器 1.1.0。首次开机需要的离线 SD 卡包可从固件 Release 下载。[SDK 下载](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v4.5.0) · [固件与资源](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v4.5.0)
 
-ABI 4.7 增加可选的 RGB565 光栅加速和 APP CLI。能力查询、软件回退和命令格式见[开发手册](docs/app-development.md#abi-47-图形加速和-app-cli)。
+源码 ABI 4.7 增加可选的 RGB565 光栅加速和 APP CLI。能力查询、软件回退和命令格式见 [开发手册](docs/app-development.md#abi-47-图形加速和-app-cli)。[3D 基准测试应用](https://github.com/hello-myj/aster-apps/tree/main/GraphicsBench) 提供从自制模型到绘制与统计的完整示例。

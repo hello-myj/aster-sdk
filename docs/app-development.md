@@ -2674,6 +2674,8 @@ optional = ["graphics-accel"]
 3. 以支持的最快路径绘制图块。成对提交失败后，两块都可重新用单块接口绘制，单块失败则由引擎补写对应区域。
 4. 图块写入同一张 RGB565 帧缓冲。写完一帧再用原有 surface 接口提交显示。
 
+[3D 基准测试应用](https://github.com/hello-myj/aster-apps/tree/main/GraphicsBench) 提供可直接构建的调用示例。它将光栅绘制成绩 `BENCH FPS` 与实际提交场景帧率 `SCENE FPS` 分开。比较加速收益时使用同一场景、分辨率和负载档位。源码模拟器返回 `ASTER_ENOTSUP`，应用可进入软件绘制路径进行调试。
+
 下面的分发函数假定引擎已按查询到的上限生成两个图块，并保留了对应的软件绘制入口。
 
 ```c
