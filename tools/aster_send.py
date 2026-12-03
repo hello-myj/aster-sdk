@@ -32,16 +32,38 @@ class RetryError(Exception):
     """integrity failed (crc/length); safe to resend the whole file."""
 
 
+class _WindowsNativeUsbSerial(serial.Serial):
+    """Release the ESP32 native CDC control lines together before closing."""
+
+    def close(self):
+        try:
+            if self.is_open:
+                import ctypes
+                from serial import win32
+
+                dcb = win32.DCB()
+                dcb.DCBlength = ctypes.sizeof(dcb)
+                if win32.GetCommState(self._port_handle, ctypes.byref(dcb)):
+                    # Closing usbser.sys with asserted controls can pulse reset.
+                    # Separate DTR and RTS calls can also leave an intermediate state.
+                    dcb.fDtrControl = win32.DTR_CONTROL_DISABLE
+                    dcb.fRtsControl = win32.RTS_CONTROL_DISABLE
+                    win32.SetCommState(self._port_handle, ctypes.byref(dcb))
+        finally:
+            super().close()
+
+
 def open_serial(port, **kwargs):
-    """Open without pulsing ESP32 reset through DTR/RTS transitions."""
+    """Open and close without pulsing ESP32 reset through DTR/RTS transitions."""
     from serial.tools import list_ports
     bridge = next((p for p in list_ports.comports() if p.device == port), None)
-    connection = serial.Serial(port=None, baudrate=115200, **kwargs)
+    native_usb = bridge is not None and (bridge.vid, bridge.pid) == (0x303a, 0x1001)
+    serial_type = _WindowsNativeUsbSerial if native_usb and os.name == "nt" else serial.Serial
+    connection = serial_type(port=None, baudrate=115200, **kwargs)
     # Match the asserted pair established by these drivers on open; changing
     # one line alone transiently requests a reset. POSIX native USB also
     # disables HUPCL below so close does not drop this stable pair.
-    asserted = bridge is not None and (bridge.vid == 0x1a86 or
-                                       (bridge.vid, bridge.pid) == (0x303a, 0x1001))
+    asserted = native_usb or (bridge is not None and bridge.vid == 0x1a86)
     connection.dtr = asserted
     connection.rts = asserted
     connection.port = port
@@ -49,7 +71,7 @@ def open_serial(port, **kwargs):
     # Linux CDC-ACM otherwise drops modem lines on the final close. On the
     # ESP32 native USB Serial/JTAG bridge that can trigger a USB-UART reset,
     # including during post-reboot recovery. Keep explicit SDK line states.
-    if os.name == "posix" and bridge is not None and (bridge.vid, bridge.pid) == (0x303a, 0x1001) and callable(getattr(connection, "fileno", None)):
+    if os.name == "posix" and native_usb and callable(getattr(connection, "fileno", None)):
         import termios
         attributes = termios.tcgetattr(connection.fileno())
         attributes[2] &= ~termios.HUPCL
