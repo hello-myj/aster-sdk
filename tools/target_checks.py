@@ -41,11 +41,10 @@ def validate_manifest(manifest, target):
         raise ValueError("incompatible application/device ABI")
     memory = manifest.get("memory", {})
     initial, maximum, stack = (int(memory.get(k, 0)) for k in ("initial", "max", "stack"))
-    # Alignment only. Each board's firmware config is the memory ceiling;
-    # packaging does not impose one maximum on every board.
-    if initial <= 0 or initial % 65536 or stack <= 0 or stack >= initial:
+    # The manifest fields are uint32. The firmware measures the board's free PSRAM.
+    if initial <= 0 or initial > 0xFFFFFFFF or initial % 65536 or stack <= 0 or stack >= initial:
         raise ValueError("invalid initial memory/stack for target")
-    if maximum and (maximum <= 0 or maximum % 65536 or maximum < initial):
+    if maximum and (maximum > 0xFFFFFFFF or maximum % 65536 or maximum < initial):
         raise ValueError("invalid maximum memory for target")
     limit = target.get('memory', {}).get('max_linear', 0)
     if limit and max(initial, maximum) > limit:

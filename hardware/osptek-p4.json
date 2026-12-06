@@ -40,9 +40,6 @@
     ],
     "runtime_switch": true
   },
-  "memory": {
-    "max_linear": 8388608
-  },
   "deployment": {
     "transport": "serial",
     "console": "",

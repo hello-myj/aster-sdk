@@ -43,10 +43,10 @@ class HardwareProfiles(unittest.TestCase):
                   'abi':{'min':'4.0.0','target':target['abi']},
                   'memory':{'initial':65536,'max':8388608,'stack':1024}}
         validate_manifest(manifest,target)
-        manifest['memory']['max']=16*1024*1024
-        with self.assertRaisesRegex(ValueError,'hardware ceiling'):
-            validate_manifest(manifest,target)
-        manifest['memory']['max']=8388608
+        self.assertNotIn('max_linear', target.get('memory', {}))
+        manifest['memory']['max']=24*1024*1024
+        validate_manifest(manifest,target)
+        del manifest['memory']['max']
         manifest['requires']=['media-player']
         validate_manifest(manifest,target)
 

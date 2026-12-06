@@ -447,29 +447,41 @@ def opt_wasm(wasm_path: Path) -> None:
 
 
 def build_aot(app: App, wasm_path: Path, aot_path: Path, target: str = "xtensa") -> bool:
-    wamrc = find_wamrc(target)
-    if not wamrc:
+    wsl_wamrc = os.environ.get("ASTER_WAMRC_WSL") if os.name == "nt" and target == "riscv32" else None
+    wamrc = None if wsl_wamrc else find_wamrc(target)
+    if not (wamrc or wsl_wamrc):
         print(f"[{app.id}] wamrc not found; skipping AOT")
         print(f"  {WAMRC_BUILD_HINT}")
         raise SystemExit("AOT requested but wamrc unavailable; use --no-aot explicitly")
-    command = [str(wamrc), f"--target={target}", "--size-level=s"]
+    command = ["wsl.exe", "--exec", wsl_wamrc] if wsl_wamrc else [str(wamrc)]
+    command += [f"--target={target}", "--size-level=s"]
     source = wasm_path
     if app.target.get("aot_profile") == "rv32-ilp32f-interruptible":
         if target != "riscv32":
             raise SystemExit("rv32-ilp32f-interruptible requires the riscv32 AOT backend")
-        from aot_memory import interruptible_wasm
+        from aot_memory import WASM32_MAX_PAGES, interruptible_wasm, require_interruptible_unshared
         # WAMR expects a numeric size level. The generic "s" spelling is
         # parsed as zero and selects an unsupported RV32 large code model.
         command[-1] = "--size-level=3"
-        maximum = app.max_memory or 8 * 1024 * 1024
-        if not 65536 <= maximum <= 16 * 1024 * 1024:
-            raise SystemExit("RV32 application memory must be 64 KiB..16 MiB")
+        maximum_pages = app.max_memory // 65536 if app.max_memory else WASM32_MAX_PAGES
         source = aot_path.with_suffix(".interruptible.wasm")
-        source.write_bytes(interruptible_wasm(wasm_path.read_bytes(), maximum // 65536))
+        source.write_bytes(interruptible_wasm(wasm_path.read_bytes(), maximum_pages))
         command += ["--target-abi=ilp32f", "--cpu=generic-rv32", "--cpu-features=+m,+a,+f,+c",
                     "--enable-multi-thread", "--bounds-checks=1", "--stack-bounds-checks=1"]
-    run(command + ["-o", str(aot_path), str(source)], "wamrc")
-    if os.name=='nt' and target=='riscv32':
+    output_arg, source_arg = str(aot_path), str(source)
+    if wsl_wamrc:
+        output_arg = subprocess.check_output(
+            ["wsl.exe", "--exec", "wslpath", "-a", output_arg], text=True).strip()
+        source_arg = subprocess.check_output(
+            ["wsl.exe", "--exec", "wslpath", "-a", source_arg], text=True).strip()
+    run(command + ["-o", output_arg, source_arg], "wamrc")
+    if app.target.get("aot_profile") == "rv32-ilp32f-interruptible":
+        try:
+            require_interruptible_unshared(aot_path)
+        except ValueError as error:
+            raise SystemExit(f"{error}. Set ASTER_WAMRC to the Aster compiler, or "
+                             "ASTER_WAMRC_WSL to its Linux path on Windows.") from error
+    if os.name == 'nt' and target == 'riscv32' and not wsl_wamrc:
         from toolchain_catalog import select
         from aot_format import normalize
         _,_,profile,host=select(SDK_ROOT,app.target['id'],'windows-x64')

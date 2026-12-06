@@ -136,8 +136,10 @@ my-counter/
 - `category`：`"game"`、`"tool"`、`"system"`，不填时没有分类。
 - `stack`：字节，默认 16384；既用于链接时的栈空间，也写入运行时内存配置。避免大数组放在函数局部栈上。
 - `initial_memory`：WASM 初始线性内存字节，默认 262144。
-- `max_memory`：可选，WASM 最大线性内存字节；未填不显式设置链接器最大值。初始值和最大值按 65536 字节页对齐，最大值不小于初始值。
+- `max_memory`：可选，APP 自定的最大线性内存字节。省略时，运行时按实际可分配空间响应增长请求。初始值和最大值按 65536 字节页对齐，最大值不小于初始值。APP 自带的固定内存池不会随线性内存增长，支持增长的分配器可用 WASM `memory.grow`，并处理申请失败。
 - `heap`：可选，运行时 APP 堆预算字节，供运行时分配表面等对象；省略/0 时当前固件使用 262144。它不代表 SDK 提供了标准 `malloc/free` 的开发约定。
+
+已有 APP 保留包及 AOT 中的内存限制。新 RV32 AOT 使用 Aster 的 wamrc 为私有线性内存插入看门狗检查，并需要识别该 AOT 配置的固件。Guest ABI 沿用现有版本。可从配套固件的 `modules/wamr/wamr-compiler` 构建编译器，并通过 `ASTER_WAMRC` 指定路径。Windows 使用 WSL 编译器时可设置 `ASTER_WAMRC_WSL` 为默认发行版内的 Linux 可执行路径，WASI 阶段仍在 Windows 上运行。
 - `requires`：必需能力字符串数组，固件在启动前核对本机能力。默认空。
 - `supported_boards`：可选的实机板型 ID 数组。缺省或 `[]` 允许所有架构、ABI 和必需能力相符的设备。专用 APP 可填写 `supported_boards = ["fakepod-s31"]`。多块板用同一个数组列出，设备只需匹配其中一个 ID。ID 取自设备串口探测回报的 `board`（例如 `aster probe --target riscv --port COM11`），至多 8 项，每项 1–39 个 ASCII 字母、数字、点、横线或下划线，区分大小写。SDK 不查询板名目录。
 - `optional`：可选能力字符串数组，代码必须检测并降级。默认空。
