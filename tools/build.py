@@ -481,7 +481,7 @@ def build_aot(app: App, wasm_path: Path, aot_path: Path, target: str = "xtensa")
         except ValueError as error:
             raise SystemExit(f"{error}. Set ASTER_WAMRC to the Aster compiler, or "
                              "ASTER_WAMRC_WSL to its Linux path on Windows.") from error
-    if os.name == 'nt' and target == 'riscv32' and not wsl_wamrc:
+    elif os.name == 'nt' and target == 'riscv32' and not wsl_wamrc:
         from toolchain_catalog import select
         from aot_format import normalize
         _,_,profile,host=select(SDK_ROOT,app.target['id'],'windows-x64')

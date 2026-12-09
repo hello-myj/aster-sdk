@@ -6,6 +6,13 @@
 
 现在推荐由 Ubuntu 统一生成 Windows 和 Linux 便携 SDK，Windows 保留 EXE 启动入口。固件契约同步、CPU 平台工具链选择、一键发布和 CI 配置见 [发布指南](release.md)。
 
+Windows x64 便携 SDK 自带原生 Wasm 和 AOT 编译器。面向鱼鹰光电 P4C5 的 RV32 AOT 从 PowerShell 直接构建，无需安装 WSL、Visual Studio 或 LLVM。
+
+```powershell
+.\aster.exe init C:\work\my-app --template hello --target riscv
+.\aster.exe build C:\work\my-app --target riscv --aot
+```
+
 下文保留旧的 Windows 单文件 EXE 构建方式，供兼容用途；普通 SDK 更新无需使用这条路径。
 
 Windows x86-64 使用两个命令行 EXE：

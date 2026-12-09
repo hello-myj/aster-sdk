@@ -74,3 +74,5 @@ def require_interruptible_unshared(path):
     if (len(data) < 40 or data[:4] != b"\0aot" or int.from_bytes(data[8:12], "little") != 0
             or int.from_bytes(data[12:16], "little") < 24 or not data[39] & 0x80):
         raise ValueError("RV32 AOT requires Aster's wamrc with interruptible unshared memory")
+    if int.from_bytes(data[4:8], "little") != 6:
+        raise ValueError("Interruptible RV32 AOT requires Aster's native format v6")

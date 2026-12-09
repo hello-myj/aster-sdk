@@ -437,7 +437,10 @@ def package(platform, args):
         out.mkdir()
         copy_sdk(out, args.boards, platform)
         (windows_package if platform == 'windows' else linux_package)(out, cache, args, plan)
-        stage_development_kit(ROOT, out, platform + '-x64', cache, args.development_kit_dir)
+        if args.sdk_only:
+            (out / 'contract/release-family.json').unlink(missing_ok=True)
+        else:
+            stage_development_kit(ROOT, out, platform + '-x64', cache, args.development_kit_dir)
         guide = (ROOT / 'docs/使用说明.md').read_text(encoding='utf-8')
         (out / '使用说明.md').write_text(guide, encoding='utf-8')
         (out / 'README.txt').write_text(guide, encoding='utf-8')
@@ -465,7 +468,8 @@ def package(platform, args):
         if source_identity(ROOT) != identity:
             raise ValueError('SDK source changed during packaging; rerun against a stable snapshot')
         args.output.mkdir(parents=True, exist_ok=True)
-        name = f'aster-sdk-{identity["abi"]}-{platform}-x64-{identity["build_id"][:12]}'
+        variant = '-standalone' if args.sdk_only else ''
+        name = f'aster-sdk-{identity["abi"]}-{platform}-x64{variant}-{identity["build_id"][:12]}'
         if platform == 'windows':
             staging = str(args.output / (name + '.partial.zip'))
             with zipfile.ZipFile(staging, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
@@ -509,6 +513,10 @@ if __name__ == '__main__':
         '--development-kit-dir',
         type=Path,
         help='Local immutable kit payloads; defaults to pinned Release downloads',
+    )
+    parser.add_argument(
+        '--sdk-only', action='store_true',
+        help='Package native development tools without firmware or simulator release references',
     )
     parser.add_argument('--windows-toolchain-bundle', type=Path)
     parser.add_argument('--windows-toolchain-url')

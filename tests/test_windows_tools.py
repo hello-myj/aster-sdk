@@ -95,10 +95,34 @@ class WindowsTools(unittest.TestCase):
         self.assertIn("COM7", commands[0])
 
     def test_device_build_requests_aot(self):
-        with patch.object(windows_device, "toolchain_path", return_value=Path("tool.exe")), \
+        app = ROOT / "apps/hello"
+        with patch.dict("os.environ", {"ASTER_WORKSPACE": ""}), \
+             patch.object(windows_device, "toolchain_path", return_value=Path("tool.exe")), \
              patch.object(windows_device.subprocess, "run") as run:
-            self.assertEqual(windows_device.main(["build", str(ROOT / "apps/hello")]), 0)
+            self.assertEqual(windows_device.main(["build", str(app)]), 0)
         self.assertEqual(run.call_args.args[0][-1], "--aot")
+        self.assertEqual(run.call_args.kwargs["cwd"], app)
+        self.assertEqual(run.call_args.kwargs["env"]["ASTER_WORKSPACE"], str(app))
+
+    def test_build_deploy_uses_package_in_project_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory).resolve()
+            (app / "app.toml").write_text('[app]\nid = "test.windows.output"\n')
+            for workspace in (app, app / "custom-output"):
+                override = "" if workspace == app else str(workspace)
+                with (
+                    self.subTest(override=override),
+                    patch.dict("os.environ", {"ASTER_WORKSPACE": override}),
+                    patch.object(windows_device, "toolchain_path", return_value=Path("tool.exe")),
+                    patch.object(windows_device, "data_port", return_value=("COM11", "serial=shared")),
+                    patch.object(windows_device.subprocess, "run") as run,
+                    patch.object(windows_device.deploy, "main", return_value=0) as deploy,
+                ):
+                    args = ["build-deploy", str(app), "--target", "riscv"]
+                    self.assertEqual(windows_device.main(args), 0)
+                    self.assertEqual(run.call_args.kwargs["env"]["ASTER_WORKSPACE"], str(workspace))
+                    package = workspace / "dist/riscv/test.windows.output.ast"
+                    self.assertEqual(deploy.call_args.args[0][0], str(package))
 
 
 if __name__ == "__main__":

@@ -322,6 +322,34 @@ class PortableReleaseTests(unittest.TestCase):
                         args, plan, 'windows-x64', root / 'other-cache'
                     )
 
+    def test_standalone_archive_does_not_pin_older_device_components(self):
+        from types import SimpleNamespace
+
+        def copy_with_previous_family(out, boards, host):
+            (out / 'contract').mkdir()
+            (out / 'contract/release-family.json').write_text('{}')
+
+        identity = {'abi': '4.7.0', 'build_id': 'a' * 16}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            args = SimpleNamespace(
+                cache=root / 'cache', output=root / 'out', boards=['riscv'], sdk_only=True,
+            )
+            with (
+                patch.object(package_portable, 'check_docs'),
+                patch.object(package_portable, 'source_identity', return_value=identity),
+                patch.object(package_portable, 'toolchain_plan', return_value={}),
+                patch.object(package_portable, 'copy_sdk', side_effect=copy_with_previous_family),
+                patch.object(package_portable, 'windows_package'),
+                patch.object(package_portable, 'stage_development_kit') as stage_kit,
+            ):
+                package_portable.package('windows', args)
+                stage_kit.assert_not_called()
+            archive, = args.output.glob('*-standalone-*.zip')
+            with zipfile.ZipFile(archive) as bundle:
+                self.assertNotIn('aster-sdk/contract/release-family.json', bundle.namelist())
+                self.assertIn('aster-sdk/toolchain-profile.json', bundle.namelist())
+
     def test_wrong_native_compiler_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             binary = Path(folder) / 'wamrc'

@@ -13,7 +13,7 @@ import aster_board
 import aster_send
 import deploy
 import screenshot
-from runtime_paths import output_root, sdk_root
+from runtime_paths import sdk_root
 from target_checks import validate_device
 from release_identity import version_requested, check_sibling
 
@@ -56,6 +56,15 @@ def toolchain_path(preferred: Path | None) -> Path:
     if getattr(sys, 'frozen', False) or (sdk_root()/'release.json').is_file():
         check_sibling(candidate)
     return candidate
+
+
+def build_project(app: Path, target: str, toolchain: Path | None, *, aot: bool = True) -> Path:
+    tool = toolchain_path(toolchain)
+    override = os.environ.get("ASTER_WORKSPACE")
+    workspace = Path(override).resolve() if override else app
+    command = [str(tool), "build", str(app), "--target", target, "--aot" if aot else "--no-aot"]
+    subprocess.run(command, cwd=app, env=dict(os.environ, ASTER_WORKSPACE=str(workspace)), check=True)
+    return workspace
 
 
 def monitor(port: str, logfile: Path | None = None, seconds: float | None = None,
@@ -153,9 +162,7 @@ def main(argv=None) -> int:
                       args.address, str(args.image)])
         return 0
     if args.command == "build":
-        command = [str(toolchain_path(args.toolchain)), "build", str(args.app.resolve()),
-                   "--target", args.target, "--no-aot" if args.no_aot else "--aot"]
-        subprocess.run(command, check=True)
+        build_project(args.app.resolve(), args.target, args.toolchain, aot=not args.no_aot)
         return 0
     if args.command == "shell":
         print(deploy.shell_command(console_port(args.console), " ".join(args.words)))
@@ -189,10 +196,8 @@ def main(argv=None) -> int:
     if args.command == "build-deploy":
         app = args.app.resolve()
         manifest = tomllib.loads((app / "app.toml").read_text(encoding="utf-8"))
-        tool = toolchain_path(args.toolchain)
-        subprocess.run([str(tool), "build", str(app), "--target", args.target,
-                        "--aot"], check=True)
-        args.package = output_root() / "dist" / args.target / (manifest["app"]["id"] + ".ast")
+        workspace = build_project(app, args.target, args.toolchain)
+        args.package = workspace / "dist" / args.target / (manifest["app"]["id"] + ".ast")
     console = (port if args.console == "auto" and "serial=shared" in pong
                else console_port(args.console, port))
     command = [str(args.package), "--port", port, "--console", console,

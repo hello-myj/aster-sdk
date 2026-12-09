@@ -30,7 +30,7 @@ aster doctor
 
 `--add-path` 更新当前用户 PATH，不要求管理员权限；新开的终端生效。PowerShell 当前终端使用 `. .\env.ps1`；CMD 使用 `call env.cmd`。移动安装目录后，请在新位置重新执行安装并删除旧 PATH 项。
 
-开发 SDK 源码时，也可使用 `bin\aster.cmd`（优先调用 `dist\windows\aster.exe`，没有 EXE 时调用 Python 3.11+）；源码依赖环境使用 `.venv-windows`，与 Linux 的 venv 分开。源码方式需要本机 Windows wasi-sdk 和 AOT 编译器，发布 EXE 已包含这些工具。原生 EXE 打包入口是 `tools/package_windows.ps1`。
+开发 SDK 源码时，也可使用 `bin\aster.cmd`（优先调用 `dist\windows\aster.exe`，没有 EXE 时调用 Python 3.11+）；源码依赖环境使用 `.venv-windows`，与 Linux 的 venv 分开。源码方式需要本机 Windows wasi-sdk 和 AOT 编译器，便携 SDK 已包含这些工具。[便携 SDK 打包说明](release.md)
 
 ## 创建、编译、运行
 

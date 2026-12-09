@@ -6,7 +6,10 @@ from runtime_paths import sdk_root
 
 
 def family():
-    return json.loads((sdk_root() / 'contract/release-family.json').read_text(encoding='utf-8'))
+    document = sdk_root() / 'contract/release-family.json'
+    if not document.is_file():
+        raise ValueError('This standalone SDK does not pin firmware or simulator releases.')
+    return json.loads(document.read_text(encoding='utf-8'))
 
 
 def cache():
