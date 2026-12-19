@@ -72,7 +72,9 @@ aster screenshot screen.png --console <串口>
 aster shell --console <串口> aster sys info
 ```
 
-`doctor` 检查依赖与工具链位置；`verify` 从包中读取目标架构，并显示板型及必需能力；`deploy` 只传输和安装现成包，`--run` 安装后启动。`debug` 查看串口日志，`screenshot` 保存实机 PNG。设备子命令的其他参数通过 `aster <命令> --help` 查询。
+`doctor` 检查依赖与工具链位置。`verify` 从包中读取目标架构，并显示板型及必需能力。`deploy` 传输和安装现成包，加 `--run` 可在安装后启动。`debug` 查看串口日志。设备子命令的其他参数通过 `aster <命令> --help` 查询。
+
+`screenshot` 从支持截图的固件读取当前画面并保存为 PNG。在桌面可用 `--page home` 或 `--page apps` 指定页面。SDK 根据固件声明的传输长度和串口波特率调整等待时间，核对数据分块和 CRC 后再写入文件。例如 480×480 的未压缩截图在 115200 波特率下可能需要近一分钟。固件明确拒绝截图时，命令会立即报错。
 
 `aster env --shell bash` / `powershell` / `cmd` 输出激活当前 SDK 的命令，`aster source` 是别名。例如 Linux `eval "$(aster env --shell bash)"`，PowerShell `aster env --shell powershell | Out-String | Invoke-Expression`。子进程不能直接修改父终端环境，因此要 source/执行输出的环境脚本。
 
