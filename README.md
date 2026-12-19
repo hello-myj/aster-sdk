@@ -82,6 +82,6 @@ python -m unittest discover -s tests -v
 
 发布步骤见 [docs/release.md](docs/release.md)。命令说明见 [docs/sdk-cli.md](docs/sdk-cli.md)。许可见 [NOTICE.md](NOTICE.md)。
 
-便携 SDK 4.5.0 提供 Windows x64、Linux x64 开发工具，并引用固件 4.5.0 与 Windows 模拟器 1.1.0。首次开机需要的离线 SD 卡包可从固件 Release 下载。[SDK 下载](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v4.5.0) · [固件与资源](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v4.5.0)
+便携 SDK 4.7.0 提供 Windows x64、Linux x64 开发工具，并引用固件 4.7.0 与 Windows 模拟器 1.2.0。两个开发包均自带配套的 RV32 编译器，Windows 可原生构建。源码版在 Linux 构建 RV32 AOT 时也需要支持按需内存和看门狗检查的 Aster 版 wamrc，详见[发布指南](docs/release.md)。首次开机需要的离线 SD 卡包可从固件 Release 下载。[SDK 下载](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v4.7.0) · [固件与资源](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v4.7.0)
 
 源码 ABI 4.7 增加可选的 RGB565 光栅加速和 APP CLI。能力查询、软件回退和命令格式见 [开发手册](docs/app-development.md#abi-47-图形加速和-app-cli)。[3D 基准测试应用](https://github.com/hello-myj/aster-apps/tree/main/GraphicsBench) 提供从自制模型到绘制与统计的完整示例。

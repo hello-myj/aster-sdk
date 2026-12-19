@@ -1,6 +1,6 @@
 # 发布开发包
 
-`contract/lock.json` 标识源码公开 ABI，`contract/release-family.json` 固定开发包与配套组件。4.5.0 系列配套固件 4.5.0 和 Windows 模拟器 1.1.0。[组件说明](development-kit.md)
+`contract/lock.json` 标识源码公开 ABI，`contract/release-family.json` 固定开发包与配套组件。4.7.0 系列配套固件 4.7.0 和 Windows 模拟器 1.2.0。[组件说明](development-kit.md)
 
 发布配置位于 `contract/release-family.json`。组件使用固定 Release URL、提交和 SHA256；本地开发包不需要固件源码。
 
@@ -10,7 +10,15 @@
 bash release.sh --hosts linux-x64,windows-x64
 ```
 
-编译器配置由 `toolchains/catalog.json` 固定，包含 Xtensa 和 RISC-V RV32 ILP32F 架构配置。Windows 编译器依赖需提前放入配置所指定的缓存目录。输出在 `dist/portable/`。
+编译器配置由 `toolchains/catalog.json` 固定，包含 Xtensa 和 RISC-V RV32 ILP32F 架构配置。Windows 编译器和 Linux RV32 编译器需提前放入配置指定的缓存目录。输出在 `dist/portable/`。
+
+Linux RV32 编译器使用 Ubuntu 22.04 x64 的 GCC 11.4 和 LLVM 15.0.7 静态库构建。安装 `build-essential cmake ninja-build llvm-15-dev zlib1g-dev` 后，将配套固件仓库放在 SDK 旁边，或设置 `ASTER_WAMR_FIRMWARE` 指向该仓库。维护者可以重建并比对编译器摘要。
+
+```bash
+ASTER_WAMR_REVISION=72d95e734ecc9baba43b9bfcd4f8c0a81ef7198c bash tools/build_wamrc_riscv_linux.sh
+```
+
+脚本使用 `llvm-config-15`，也可通过 `LLVM_CONFIG` 指定完整路径。打包前会比对编译器与目录清单里的 SHA256。源码版 SDK 可设置 `ASTER_WAMRC` 为生成文件的绝对路径，再构建 `riscv` 目标。发布的开发包会按目标自动选择编译器。
 
 发布维护者可在 Linux 构建 Windows RV32 编译器。运行 `bash tools/build_wamrc_riscv_windows.sh`，以配套固件的 WAMR 源码和固定版本 LLVM 生成 `wamrc.exe`。脚本使用 MinGW-w64 和 LLVM 的宿主工具。Windows 应用开发者直接使用 SDK 自带的编译器。
 

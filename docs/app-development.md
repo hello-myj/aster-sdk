@@ -2,7 +2,7 @@
 
 日常开发按 CPU 架构创建工程，例如 `aster init my-app --template hello --id com.example.hello --target riscv`，之后执行 `aster build my-app`。在立创 ESP32-S3 实战派上选 `xtensa`，在鱼鹰光电 P4C5 和 FAKE POD NANO PRO 上选 `riscv`。可通过串口部署，或用 `aster sim --profile osptek-p4 --app 工程目录` 在桌面调试。模拟器执行 WASM，实机执行对应架构的 AOT。串口 `aster deploy` 传输一个已构建的 AST，包内 `assets` 随包安装。商城可额外安装独立资源树；桌面 `aster sim --resources` 可将同一资源树导入虚拟 SD。详见[开发包使用说明](使用说明.md)。
 
-适用版本：SDK ABI **4.7.0**；应用 CPU 目标为 **xtensa**（ESP32-S3）与 **riscv**（ESP32-P4、ESP32-S31，RV32 ILP32F）。P4 和 lckfb 已验证显示、触摸、串口安装及商城下载。源码契约基线见 `contract/lock.json`；已发布的便携包与组件版本见 [配套组件](development-kit.md)。源码模拟器可调试声明 ABI 4.7 的通用逻辑，系统播放器后端和蓝牙音频链路由实机验证。应用编译使用 `--target`；设备固件由 `aster firmware` 管理。4.x 不兼容 3.x，旧应用需重新编译。
+适用版本：SDK ABI **4.7.0**；应用 CPU 目标为 **xtensa**（ESP32-S3）与 **riscv**（ESP32-P4、ESP32-S31，RV32 ILP32F）。P4 和 lckfb 已验证显示、触摸、串口安装及商城下载。源码契约基线见 `contract/lock.json`；已发布的便携包与组件版本见 [配套组件](development-kit.md)。桌面模拟器 1.2.0 可调试声明 ABI 4.7 的通用逻辑，系统播放器后端和蓝牙音频链路由实机验证。应用编译使用 `--target`；设备固件由 `aster firmware` 管理。4.x 不兼容 3.x，旧应用需重新编译。
 
 本文是独立开发所需的完整参考：创建工程、配置、生命周期、绘图、输入、资源、设备接口、构建、部署及排错。本文中的类型和函数签名来自此版本 SDK 的公开契约。阅读本文即可编写 APP；不需要再读取固件代码、SDK 头文件、模板代码或工具实现。编译器会自动使用 SDK 自带的头文件和辅助库。
 
@@ -594,7 +594,7 @@ if (cue > 0) aster_audio_effect_unload((uint32_t)cue);
 
 record 需要 AUDIO_INPUT，填满指定 PCM 缓冲前会阻塞；根据 get_info 计算时长，避免把数秒大录音放在小栈。持续录音使用 ABI 4.6 的采集会话。旧 aster_audio_play/start 已删除，不能使用。
 
-### 连续音效（ABI 4.1 开发分支）
+### 连续音效（ABI 4.1）
 
 [完整调用示例、描述结构与首版边界](continuous-audio.md)。循环由固件音频线程推进，不依赖 FRAME；APP 只提交启动、参数变化与停止。新增导入的应用必须 `abi_min = "4.1"`、requires 包含 `audio-effects`，不能只用运行时 feature 判断规避旧设备缺失导入。最低固件版本仍为 4.0 的旧应用无需改动。
 
@@ -2485,7 +2485,7 @@ int32_t result = aster_system_get_info(&info, sizeof(info));
 ABI 4.3 为增量扩展，旧 4.x 应用仍可加载；导入这些新函数的应用应声明最低 ABI 4.3，不能安装到旧 Host。模拟器当前仅在同一会话内保留安装目录；实机将安装结果持久化到 SD 卡。
 
 
-## ABI 4.4 可选系统播放器（开发分支）
+## ABI 4.4 可选系统播放器
 
 能力 `media-player`（feature 23）。APP 设置 `abi="4.4.0"`、`abi_min="4.4"`，需要时声明 `requires=["media-player"]`；只导入新函数就需要 4.4 Host，不能靠 feature 判断在旧固件解析导入。已有 4.3 APP 保持兼容。没有注册适配的 Host 查询返回 ENOTSUP。
 
@@ -2540,7 +2540,7 @@ ASTER_I("aster_player_control") int32_t aster_player_control(const aster_player_
 
 PLAY_FILE 的 path 是 NUL 结尾的 APP 沙箱绝对路径（最长 255 字节），例如 `/music/a.flac` 或 `/assets/audio/demo.flac`；需要 fs，`/sd` 还需 sd，映射后才交给服务。调用只提交工作，后续 info 反映 OPENING/PLAYING/ERROR。value 在 SEEK 表示毫秒（4.5 PLAY_FILE 可选输出端点）；其他命令置 0，path 置空。info 中 path 仅用于显示当前文件名，不应当作可重新提交的 APP 沙箱路径；APP 应保存自己选择的路径。
 
-capabilities 分别表示 WAV/FLAC/BT Sink/远端控制；当前 S31 提供四项，无 MP3/AAC/蓝牙耳机 Source 宣称。WAV/FLAC 支持当前输出端点接受的 32/44.1/48/88.2/96 kHz、PCM16/24/32；不支持的文件会在异步状态中报错。BT 接收为 SBC/16 位解码 PCM，不标作无损。position_ms/duration_ms 在当前蓝牙模式为 0（未知），不能画成已知的进度。
+`capabilities` 标识当前后端支持的本地播放与蓝牙功能。鱼鹰 P4C5 和 FAKE POD NANO PRO 的系统播放器支持本地 MP3、WAV 和 FLAC。鱼鹰支持 32、44.1 和 48 kHz 输入，FAKE POD 支持的采样率和位深取决于解码器与输出端点。不支持的文件会在异步状态中报错。FAKE POD 蓝牙接收使用 SBC，解码后为 16 位 PCM，蓝牙模式下 `position_ms` 和 `duration_ms` 为 0，表示进度未知。
 
 BT_ON 异步开启接收，BT_OFF 异步停止；切换源前先停止已有源，轮询至停止完成，再开启下一源，不在 FRAME 内循环等待。BT 模式下 PAUSE/RESUME/NEXT/PREVIOUS 发送 AVRCP 命令，需要手机连接且控制通道可用，单个在途命令返回 EBUSY；请求成功不等于手机音乐应用已经执行。flags 的 CONNECTED/REMOTE 分别表示音频/遥控连接；曲名/歌手/专辑来自手机，可能为空。音量继续使用原 `aster_audio_get_volume/set_volume`，范围 0..100。
 
@@ -2553,10 +2553,10 @@ if(rc==0 && (info.capabilities&ASTER_PLAYER_CAP_BT_SINK))
     rc=aster_player_control(&request,sizeof(request));
 ```
 
-当前模拟器未提供该服务；新播放器在真机 S31 上验证。P4/lckfb 保留可选接口的 ENOTSUP 行为，不启用 S31 蓝牙协议栈。
+桌面模拟器和立创 ESP32-S3 实战派未提供系统播放器服务，直接调用会返回 `ASTER_ENOTSUP`。通过 `ASTER_PLAYER_CAP_BT_SOURCE` 判断设备能否向蓝牙音箱发送音频。
 
 
-## ABI 4.5 蓝牙音频输出（开发分支）
+## ABI 4.5 蓝牙音频输出
 
 新增 `aster_player_bt_list()` 导入，使用它的 APP 最低 ABI 为 4.5。`ASTER_PLAYER_CAP_BT_SOURCE=16` 表示适配了蓝牙音箱/耳机输出；无对应后端返回 ENOTSUP。已发布的 4.x APP 接口和数据结构不变。
 
@@ -2663,7 +2663,7 @@ optional = ["graphics-accel"]
 - 多边形使用屏幕空间 16.16 顶点，按绕序排列。位置范围为 ±8192 像素。按 `active` 的索引顺序绘制。普通三角形和凸多边形均可用，非凸面建议先在 APP 中三角剖分。提交多边形时材质的 `span_count` 填零。
 - RGB565 透视材质使用固定点梯度。以像素的 16.16 坐标减去 `center_x/y` 得到 `dx/dy`，深度为 `depth_base + mul(dx, depth_x) + mul(dy, depth_y)`，`mul(a,b) = (a*b)>>16`。U/V 射线使用对应梯度和截距；透视因子为 `(0x40000000 / ((depth >> 7) & 0xffff)) << 3`，分母为零时用 `0x7fffffff << 3` 的 32 位结果。纹理坐标为射线乘透视因子后加 `base_u/v`，再限制到 `0..max_u/v`。纹理行宽为 `1 << width_shift`，`max_u/v` 是 16.16 上界。`ASTER_RASTER_CLEAR` 可为未写入且正深度的像素写黑色与深度 1。
 - 每个索引纹理 draw 之后的连续 `span_count` 条命令共享纹理、色表、采样掩码及步进量。每条命令只覆盖一行，`offset` 相对图块起点。U/V 为 16.16，深度高位写入 Z16，色表索引用 `(texel << 5) | max(0, tone >> 8)`。色键和有符号深度是互斥选项。
-- 工作深度和颜色从零开始，默认只写回颜色。用 `ASTER_RASTER_COPY_DEPTH` 时另外提供与颜色区分开的 Z16 输出缓冲。背后使用鱼鹰板原生 CPU 和按需 SRAM 绘制，当前源码模拟器执行软件回退。
+- 工作深度和颜色从零开始，默认只写回颜色。用 `ASTER_RASTER_COPY_DEPTH` 时另外提供与颜色区分开的 Z16 输出缓冲。背后使用鱼鹰板原生 CPU 和按需 SRAM 绘制，模拟器上由 APP 执行软件回退。
 
 当 `info.profiles` 包含 `ASTER_GFX_ACCEL_RASTER565_PAIR` 时，可用 `aster_gfx_accel_render_batch(tiles, ASTER_RASTER_PAIR_TILES)` 一次提交两个同样格式的条带。描述符是连续的数组，每个元素的 `size` 填写结构体大小。两块条带的颜色及深度输出范围彼此独立，输入在同步调用期间保持有效。两个都绘制成功才写回，失败时两块原输出均保留，可依次单块加速或用软件回退。APP 可以按估算工作量配对；核心选择由板级后端决定。缺少该 profile 时直接使用单块路径。
 
@@ -2676,7 +2676,7 @@ optional = ["graphics-accel"]
 3. 以支持的最快路径绘制图块。成对提交失败后，两块都可重新用单块接口绘制，单块失败则由引擎补写对应区域。
 4. 图块写入同一张 RGB565 帧缓冲。写完一帧再用原有 surface 接口提交显示。
 
-[3D 基准测试应用](https://github.com/hello-myj/aster-apps/tree/main/GraphicsBench) 提供可直接构建的调用示例。它将光栅绘制成绩 `BENCH FPS` 与实际提交场景帧率 `SCENE FPS` 分开。比较加速收益时使用同一场景、分辨率和负载档位。源码模拟器返回 `ASTER_ENOTSUP`，应用可进入软件绘制路径进行调试。
+[3D 基准测试应用](https://github.com/hello-myj/aster-apps/tree/main/GraphicsBench) 提供可直接构建的调用示例。它将光栅绘制成绩 `BENCH FPS` 与实际提交场景帧率 `SCENE FPS` 分开。比较加速收益时使用同一场景、分辨率和负载档位。桌面模拟器返回 `ASTER_ENOTSUP`，应用可进入软件绘制路径进行调试。
 
 下面的分发函数假定引擎已按查询到的上限生成两个图块，并保留了对应的软件绘制入口。
 

@@ -1,47 +1,47 @@
 {
   "schema": 2,
-  "family": "aster-4.5.0-20261122",
-  "sdk_tag": "sdk-v4.5.0",
-  "abi": "4.5.0",
-  "contract_api_sha256": "cdbba924f57f4dce748cc7b8831839109c0ef2855f3882c4e1702a76dc8e9a4d",
+  "family": "aster-4.7.0-20261220",
+  "sdk_tag": "sdk-v4.7.0",
+  "abi": "4.7.0",
+  "contract_api_sha256": "e4b832f64d94753634051d94a8faea46b96ce28834c56948c91165c70a4d5739",
   "components": {
     "firmware": {
       "repository": "hello-myj/aster-firmware",
-      "tag": "firmware-v4.5.0",
-      "revision": "e04bde145724bcafedc502a9035c0f8b593ec378",
-      "abi": "4.5.0",
+      "tag": "firmware-v4.7.0",
+      "revision": "72d95e734ecc9baba43b9bfcd4f8c0a81ef7198c",
+      "abi": "4.7.0",
       "images": {
         "fakepod-s31": {
-          "file": "aster-firmware-4.5.0-fakepod-s31.bin",
-          "sha256": "42e79d671c4177717743a198c3887ca89aa7a3cfb0fce9effd149168752952ee",
-          "bytes": 3353152,
-          "url": "https://github.com/hello-myj/aster-firmware/releases/download/firmware-v4.5.0/aster-firmware-4.5.0-fakepod-s31.bin",
+          "file": "aster-firmware-4.7.0-fakepod-s31.bin",
+          "sha256": "746e3bf5c1ade727e7b3ad49e01c615d0e46a8fdfd138275bf94ae6c58b85e4e",
+          "bytes": 3408448,
+          "url": "https://github.com/hello-myj/aster-firmware/releases/download/firmware-v4.7.0/aster-firmware-4.7.0-fakepod-s31.bin",
           "mirrors": [
-            "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/42e79d671c4177717743a198c3887ca89aa7a3cfb0fce9effd149168752952ee/aster-firmware-4.5.0-fakepod-s31.bin"
+            "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/746e3bf5c1ade727e7b3ad49e01c615d0e46a8fdfd138275bf94ae6c58b85e4e/aster-firmware-4.7.0-fakepod-s31.bin"
           ],
           "chip": "esp32s31",
           "flash_address": "0x0",
           "no_stub": true
         },
         "lckfb-s3": {
-          "file": "aster-firmware-4.5.0-lckfb-s3.bin",
-          "sha256": "20565cdb4c6ccd623e7202e5396d2f1e7d11ca27268f1537fc3a88e69fa7bf05",
-          "bytes": 1811140,
-          "url": "https://github.com/hello-myj/aster-firmware/releases/download/firmware-v4.5.0/aster-firmware-4.5.0-lckfb-s3.bin",
+          "file": "aster-firmware-4.7.0-lckfb-s3.bin",
+          "sha256": "9753f549060e6f50c44ecadf6e1c8af54db3e82a8356fd7f1de999db9a387415",
+          "bytes": 1826964,
+          "url": "https://github.com/hello-myj/aster-firmware/releases/download/firmware-v4.7.0/aster-firmware-4.7.0-lckfb-s3.bin",
           "mirrors": [
-            "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/20565cdb4c6ccd623e7202e5396d2f1e7d11ca27268f1537fc3a88e69fa7bf05/aster-firmware-4.5.0-lckfb-s3.bin"
+            "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/9753f549060e6f50c44ecadf6e1c8af54db3e82a8356fd7f1de999db9a387415/aster-firmware-4.7.0-lckfb-s3.bin"
           ],
           "chip": "esp32s3",
           "flash_address": "0x0",
           "no_stub": false
         },
         "osptek-p4-st7102": {
-          "file": "aster-firmware-4.5.0-osptek-p4-st7102.bin",
-          "sha256": "e231b58fac5ad38e8d29f191b0ec5172186e66d4437f769bc56a14a9ff735ea7",
-          "bytes": 2225216,
-          "url": "https://github.com/hello-myj/aster-firmware/releases/download/firmware-v4.5.0/aster-firmware-4.5.0-osptek-p4-st7102.bin",
+          "file": "aster-firmware-4.7.0-osptek-p4-st7102.bin",
+          "sha256": "797145515fe2ae4f7b1e0999da36b1667caacc38d60d1fdab2e12228603cddf2",
+          "bytes": 2470192,
+          "url": "https://github.com/hello-myj/aster-firmware/releases/download/firmware-v4.7.0/aster-firmware-4.7.0-osptek-p4-st7102.bin",
           "mirrors": [
-            "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/e231b58fac5ad38e8d29f191b0ec5172186e66d4437f769bc56a14a9ff735ea7/aster-firmware-4.5.0-osptek-p4-st7102.bin"
+            "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/797145515fe2ae4f7b1e0999da36b1667caacc38d60d1fdab2e12228603cddf2/aster-firmware-4.7.0-osptek-p4-st7102.bin"
           ],
           "chip": "esp32p4",
           "flash_address": "0x0",
@@ -51,18 +51,18 @@
     },
     "simulator": {
       "repository": "hello-myj/aster-sim",
-      "tag": "sim-v1.1.0",
-      "revision": "f6a43eef9db36a59b55a003ca3a5eaec3fd18d1a",
-      "version": "1.1.0",
-      "abi": "4.5.0",
+      "tag": "sim-v1.2.0",
+      "revision": "174b060604b2e1f4fa0aeaf546977605d0fcac7d",
+      "version": "1.2.0",
+      "abi": "4.7.0",
       "hosts": {
         "windows-x64": {
-          "file": "aster-sim-1.1.0-windows-x64.zip",
-          "sha256": "47985d9265787cd07f9f446aa1d95f696b1c5360978e38373db11fbff2df3181",
-          "bytes": 201839452,
-          "url": "https://github.com/hello-myj/aster-sim/releases/download/sim-v1.1.0/aster-sim-1.1.0-windows-x64.zip",
+          "file": "aster-sim-1.2.0-windows-x64.zip",
+          "sha256": "11e899d8a5f1b52141d43166c0b529074779ae069e9ad7b6fc06c21b6a936a74",
+          "bytes": 186416552,
+          "url": "https://github.com/hello-myj/aster-sim/releases/download/sim-v1.2.0/aster-sim-1.2.0-windows-x64.zip",
           "mirrors": [
-            "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/47985d9265787cd07f9f446aa1d95f696b1c5360978e38373db11fbff2df3181/aster-sim-1.1.0-windows-x64.zip"
+            "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/11e899d8a5f1b52141d43166c0b529074779ae069e9ad7b6fc06c21b6a936a74/aster-sim-1.2.0-windows-x64.zip"
           ],
           "format": "zip",
           "entry": "aster-sim/aster-sim.exe"
