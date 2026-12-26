@@ -26,6 +26,7 @@ import serial
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aster_board  # noqa: E402
+import asset_reuse
 from target_checks import validate_device  # noqa: E402
 
 
@@ -176,7 +177,7 @@ def _token(s, tmo):
 
 def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
               wait=None, ack_tmo=30, target=None, connection=None, *,
-              manifest=None, previous=None, data=None):
+              manifest=None, previous=None, data=None, reuse=False):
     """Push one file with stop-and-wait flow control + crc32 + resume.
 
     ASTERFS 3: the device answers the PUT header with a go-token "ACK <off>",
@@ -213,6 +214,8 @@ def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
                 raise RuntimeError(f"{port} not answering ASTERPING")
             if target is not None:
                 fields = validate_device(pong, target, manifest=manifest, previous=previous)
+                if reuse and not asset_reuse.supported(fields):
+                    raise ValueError("asset transport changed between probes")
                 if previous and fields.get("serial") != previous.get("serial"):
                     raise ValueError("device transport changed between probes")
                 previous = fields
@@ -247,7 +250,8 @@ def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
                 return tok                    # hard error: report to caller
 
             pos = int(tok[4:])                # device-truth start offset
-            status = None
+            if pos >= n:
+                raise RuntimeError(f"invalid ASTERPUT ACK {pos} for {n} bytes")
             next_report = pos + 64 * 1024
             while pos < n:
                 s.write(data[pos:min(pos + FRAME, n)])
@@ -256,24 +260,29 @@ def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
                 if pos < n:
                     tok = _token(s, ack_tmo)
                     if tok is None:
-                        status = "ERR -110"   # device died mid-stream
-                        break
+                        raise TimeoutError(f"no ASTERPUT ACK at {pos}/{n}")
                     if tok.startswith("ACK "):
-                        pos = int(tok[4:])    # trust device, not our count
+                        # Only RESUME can change the offset between frames.
+                        if int(tok[4:]) != pos:
+                            raise RuntimeError(f"invalid ASTERPUT {tok}, expected ACK {pos}")
                         if pos >= next_report:
                             print(f"  {pos}/{n}", file=sys.stderr, flush=True)
                             next_report = pos + 64 * 1024
                         continue
+                    if tok == "OK":
+                        raise RuntimeError(f"premature ASTERPUT OK at {pos}/{n}")
                     status = tok              # RESUME / ERR after a frame
                     break
                 status = _token(s, wait)      # final verdict after last frame
                 if status is None:
-                    status = "ERR -110"
+                    raise TimeoutError(f"no ASTERPUT verdict after {n} bytes")
+                if status.startswith("ACK "):
+                    raise RuntimeError(f"invalid ASTERPUT {status} instead of final verdict")
                 break
 
             print(f"  [{resume_from}->{pos if status != 'OK' else n}/{n}] "
                   f"-> {status[:60]}", file=sys.stderr, flush=True)
-            last = status or "ERR -110"
+            last = status
             if last == "OK":
                 return "OK"
             m = re.match(r"RESUME (\d+)", last)

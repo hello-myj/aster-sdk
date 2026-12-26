@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Cross-platform Aster SDK: install, env, init, build and run."""
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -88,9 +89,14 @@ def project_path(value):
 
 
 def create(args):
+    from target_checks import valid_app_id
+
     destination = args.directory.resolve()
-    identifier = args.id or 'app.' + re.sub(r'[^A-Za-z0-9_-]', '-', destination.name).strip('-')
-    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,62}', identifier) or '..' in identifier:
+    suffix = re.sub(r'[^A-Za-z0-9_-]', '-', destination.name).strip('-')
+    if not suffix:
+        suffix = hashlib.sha256(destination.name.encode('utf-8')).hexdigest()[:12]
+    identifier = args.id or 'app.' + suffix
+    if not valid_app_id(identifier):
         raise ValueError('--id must be a safe app identifier, up to 63 characters')
     if destination.exists():
         raise ValueError('destination already exists')
@@ -381,6 +387,8 @@ def main(argv=None):
             '--clean', action='store_true', help='Delete project build/ and dist/ (build only)'
         )
         if name == 'run':
+            cmd.add_argument('--reuse-assets', action='store_true',
+                             help='reuse identical resources on supported P4 devices')
             cmd.add_argument('--port', default='auto')
             cmd.add_argument('--console', default='auto')
             cmd.add_argument('--no-build', action='store_true')
@@ -389,6 +397,8 @@ def main(argv=None):
         cmd.add_argument('package', type=Path)
         cmd.add_argument('--target')
         if name == 'deploy':
+            cmd.add_argument('--reuse-assets', action='store_true',
+                             help='reuse identical resources on supported P4 devices')
             cmd.add_argument('--hardware', help='require this hardware model on the connected device')
             cmd.add_argument('--port', default='auto')
             cmd.add_argument('--console', default='auto')
@@ -471,6 +481,8 @@ def main(argv=None):
         ]
         if args.hardware:
             command += ['--hardware', args.hardware]
+        if args.reuse_assets:
+            command.append('--reuse-assets')
         if args.run:
             command.append('--run')
     return subprocess.call(command)

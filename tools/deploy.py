@@ -2,13 +2,16 @@
 """Verify device identity, transfer and install an APP; never builds/flashes firmware."""
 import argparse
 from contextlib import ExitStack, nullcontext
+import hashlib
 import re
 import struct
 import sys
 import time
+import zlib
 from pathlib import Path
 
 import aster_board
+import asset_reuse
 from target_checks import validate_device
 from verify_ast import check
 
@@ -44,25 +47,28 @@ def device_package(path, pubkey, target):
     return manifest, data
 
 
-def shell_command(port, command, timeout=45, connection=None):
+def shell_command(port, command, timeout=45, connection=None, *, attempts=None):
     from aster_send import open_serial
+    # Only read-only port discovery may be replayed after a lost echo.
+    attempts = (attempts or 3) if command == "aster sys info" else 1
     with (nullcontext(connection) if connection is not None else
           open_serial(port, timeout=0.2, write_timeout=5)) as connection:
-        for attempt in range(3):
+        for attempt in range(attempts):
             connection.write(b"\x03\n")
             time.sleep(0.2)
             connection.reset_input_buffer()
             connection.write((command + "\n").encode())
             connection.flush()
             output = bytearray()
-            deadline = time.monotonic() + timeout / 3
+            deadline = time.monotonic() + timeout / attempts
             while time.monotonic() < deadline:
                 output.extend(connection.read(4096))
                 reply = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", output.decode(errors="replace"))
                 echo = reply.find(command)
                 if echo >= 0 and "aster:~$" in reply[echo + len(command):]:
                     return reply
-            time.sleep(1)
+            if attempt + 1 < attempts:
+                time.sleep(1)
     raise RuntimeError("device shell timed out waiting for command echo: " + command)
 
 
@@ -83,6 +89,52 @@ def installation_error(response):
     return reason
 
 
+def try_reuse(image, send, command, *, run=False):
+    """Retry once with the requested literals. Never retry an ambiguous commit."""
+    mask = sent = 0
+    for attempt in range(2):
+        payload = asset_reuse.packet(image, mask)
+        if not payload or sent + len(payload) >= len(image):
+            return None
+        sent += len(payload)
+        digest = hashlib.sha256(payload).hexdigest()
+        token = digest[:24]
+        remote = f"/SD:/aster/install/{token}.ast"
+        if send(remote, payload, True) != "OK":
+            # No install command was sent. The normal path re-probes before PUT.
+            return None
+        reply = command(f"aster app reuse {digest}", reuse=True)
+        results = re.findall(rf"(?m)^reuse {token} (ok|need [0-9a-f]{{16}}|failed -?[0-9]+)\r?$", reply)
+        if len(results) != 1:
+            raise RuntimeError("unconfirmed asset installation; check the device before retrying")
+        result = results[0]
+        installed = bool(re.search(r"(?m)^\s*installed OK\s*$", reply))
+        if (result == "ok") != installed:
+            raise RuntimeError("inconsistent asset installation acknowledgement")
+        try:
+            cleanup = command(f"ASTERDROP {remote} {len(payload)} {zlib.crc32(payload):08x}", reuse=True)
+        except (ValueError, RuntimeError, OSError) as error:
+            if result != "ok":
+                raise
+            print(f"warning: APP installed but staged transfer cleanup incomplete: {error}", file=sys.stderr)
+            if run and isinstance(error, ValueError):
+                # A changed endpoint must not become eligible again on the next probe.
+                raise ValueError("APP installed, start skipped after identity check failed") from error
+        else:
+            if not re.search(r"(?m)^DROP 0\r?$", cleanup):
+                status = "APP installed but " if result == "ok" else ""
+                print(f"warning: {status}staged transfer cleanup incomplete", file=sys.stderr)
+        if result == "ok":
+            print(f"asset reuse: installed {len(image)} bytes from {sent} transferred bytes")
+            return reply
+        if result.startswith("failed"):
+            raise RuntimeError("asset installation " + result)
+        mask = int(result.split()[1], 16)
+        if not mask or attempt:
+            return None
+    return None
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
@@ -91,6 +143,8 @@ def main(argv=None):
     parser.add_argument("--port", default="auto")
     parser.add_argument("--console")
     parser.add_argument("--run", action="store_true")
+    parser.add_argument("--reuse-assets", action="store_true",
+                        help="use matching installed assets on supported P4 devices")
     parser.add_argument("--pubkey", type=Path)
     args = parser.parse_args(argv)
     target = (aster_board.get_hardware(args.hardware, args.target) if args.hardware
@@ -118,30 +172,50 @@ def main(argv=None):
     if not shared and (not console or console == port):
         raise ValueError("separate file service requires a matching --console")
     with ExitStack() as stack:
-        def connect(name):
-            link = stack.enter_context(aster_send.open_serial(name, timeout=0.2, write_timeout=10))
+        def probe(name, link):
             fields = validate_device(aster_send._probe(link) or "", target,
                                      manifest=manifest, previous=selected)
             if name == port and fields.get("serial") != selected.get("serial"):
                 raise ValueError("device transport changed between probes")
             if name == console and fields.get("serial") != "shared":
                 raise ValueError("--console must report serial=shared")
+            return fields
+
+        def connect(name):
+            link = stack.enter_context(aster_send.open_serial(name, timeout=0.2, write_timeout=10))
+            probe(name, link)
             return link
 
         data_link = connect(port)
         connection = data_link if shared else connect(console)
-        reply = aster_send.send_file(port, args.package, remote, target=target, connection=data_link,
-                                     manifest=manifest, previous=selected, data=image)
-        if reply != "OK":
-            raise RuntimeError("package transfer failed: " + str(reply))
-        response = shell_command(console, "aster app install " + remote, connection=connection)
+
+        def send(path, data, reuse=False):
+            return aster_send.send_file(port, args.package, path, target=target, connection=data_link,
+                                        manifest=manifest, previous=selected, data=data,
+                                        **({"reuse": True} if reuse else {}))
+
+        def command(line, *, reuse=False, timeout=180):
+            fields = probe(console, connection)
+            if reuse and not asset_reuse.supported(fields):
+                raise ValueError("asset transport changed between probes")
+            return shell_command(console, line, timeout=timeout, connection=connection, attempts=1)
+
+        response = None
+        if args.reuse_assets and asset_reuse.supported(selected):
+            response = try_reuse(image, send, command, run=args.run)
+        reused = response is not None
+        if not reused:
+            reply = send(remote, image)
+            if reply != "OK":
+                raise RuntimeError("package transfer failed: " + str(reply))
+            response = command("aster app install " + remote)
         print(response)
         # Background services may report failures during a successful install.
         # Match the shell command's acknowledgement, not unrelated log wording.
         if not re.search(r"(?m)^\s*installed OK\s*$", response):
             raise RuntimeError(installation_error(response))
         if args.run:
-            response = shell_command(console, "aster app start " + manifest["id"], connection=connection)
+            response = command("aster app start " + manifest["id"], timeout=45, reuse=reused)
             print(response)
             # Recoverable driver diagnostics may contain "Error" even when the
             # shell confirms startup. Require the command result, not log wording.

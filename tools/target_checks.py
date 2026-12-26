@@ -4,6 +4,12 @@ import re
 import aster_board
 
 
+def valid_app_id(value):
+    """Match firmware IDs, including FAT's trailing-dot alias rule."""
+    return (isinstance(value, str) and ".." not in value and not value.endswith(".")
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", value) is not None)
+
+
 def version(value):
     if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,3}){1,2}", value):
         raise ValueError("invalid ABI version: " + repr(value))
@@ -63,7 +69,7 @@ def validate_manifest(manifest, target):
         if not isinstance(name, str) or name not in aster_board.API["feature_bits"]:
             raise ValueError("unknown required capability: " + repr(name))
     app_id = manifest.get("id", "")
-    if not isinstance(app_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", app_id) or ".." in app_id:
+    if not valid_app_id(app_id):
         raise ValueError("invalid application identifier")
     if manifest.get("product") != "aster":
         raise ValueError("package is not an Aster application")
@@ -83,7 +89,7 @@ def validate_manifest(manifest, target):
 
 
 def validate_app(app, target):
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", app.id) or ".." in app.id:
+    if not valid_app_id(app.id):
         raise ValueError("app.id must be a safe package identifier (max 63 characters)")
     validate_manifest({"id": app.id, "product": "aster", "target_id": target["id"],
                        "abi": {"min": app.abi_min, "target": app.abi},

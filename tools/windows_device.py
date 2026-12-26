@@ -124,6 +124,8 @@ def main(argv=None) -> int:
     build.add_argument("--port", default="auto")
     build.add_argument("--console", default="auto")
     build.add_argument("--run", action="store_true")
+    for cmd in (install, build):
+        cmd.add_argument("--reuse-assets", action="store_true")
     for cmd in (probe, push, install, build):
         cmd.add_argument("--hardware", help="require this connected hardware model")
         cmd.add_argument("--target", help="CPU target (defaults to xtensa without --hardware)")
@@ -208,6 +210,8 @@ def main(argv=None) -> int:
                "--target", target["id"]]
     if args.hardware:
         command.extend(["--hardware", args.hardware])
+    if args.reuse_assets:
+        command.append("--reuse-assets")
     if args.run:
         command.append("--run")
     return deploy.main(command)

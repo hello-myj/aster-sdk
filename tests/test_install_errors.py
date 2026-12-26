@@ -35,7 +35,7 @@ class InstallErrors(unittest.TestCase):
         with patch.object(deploy, 'device_package', return_value=({'id': 'test.app'}, b'app')), \
              patch.object(aster_send, 'find_port', return_value=('TRANSFER', pong)), \
              patch.object(aster_send, 'open_serial'), \
-             patch.object(aster_send, '_probe', side_effect=[pong, pong+' serial=shared']), \
+             patch.object(aster_send, '_probe', side_effect=[pong] + [pong+' serial=shared'] * 2), \
              patch.object(aster_send, 'send_file', return_value='OK'), \
              patch.object(deploy, 'shell_command', return_value=response) as shell:
             with self.assertRaisesRegex(RuntimeError, 'stage=manifest operation=write'):
@@ -48,7 +48,7 @@ class InstallErrors(unittest.TestCase):
         with patch.object(deploy, 'device_package', return_value=({'id': 'test.app'}, b'app')), \
              patch.object(aster_send, 'find_port', return_value=('TRANSFER', pong)), \
              patch.object(aster_send, 'open_serial'), \
-             patch.object(aster_send, '_probe', side_effect=[pong, pong+' serial=shared']), \
+             patch.object(aster_send, '_probe', side_effect=[pong] + [pong+' serial=shared'] * 3), \
              patch.object(aster_send, 'send_file', return_value='OK'), \
              patch.object(deploy, 'shell_command', side_effect=['SNTP sync failed: -11\ninstalled OK\n', 'started test.app\n']) as shell:
             self.assertEqual(deploy.main(['test.ast', '--target', 'xtensa', '--port', 'TRANSFER', '--console', 'CONSOLE', '--run']), 0)

@@ -8,7 +8,7 @@ from serial.tools import list_ports
 
 import aster_board
 import aster_send
-from target_checks import validate_device
+from target_checks import valid_app_id, validate_device
 
 
 def add_parser(sub):
@@ -237,8 +237,7 @@ def run(args):
             log = args.log.open('x', encoding='utf-8')
         report['stage'] = 'plan'
         require(1 <= args.timeout <= 60 and args.usb_serial.strip(), 'invalid_options')
-        require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,62}', args.app)
-                and '..' not in args.app, 'invalid_app')
+        require(valid_app_id(args.app), 'invalid_app')
         try:
             target = aster_board.get_hardware(args.hardware)
         except SystemExit:

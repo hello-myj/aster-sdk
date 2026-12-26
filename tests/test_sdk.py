@@ -31,6 +31,13 @@ class Compatibility(unittest.TestCase):
     def test_compatible_release(self):
         validate_manifest(self.manifest, self.target)
 
+    def test_fat_identity_and_length(self):
+        for identifier in ("a", "demo.Hello_2-3", "x" * 63):
+            validate_manifest(dict(self.manifest, id=identifier), self.target)
+        for identifier in (None, "", "a.", "a..b", ".app", "a/b", "x" * 64):
+            with self.subTest(identifier=identifier), self.assertRaisesRegex(ValueError, "identifier"):
+                validate_manifest(dict(self.manifest, id=identifier), self.target)
+
     def test_wrong_hardware_even_without_aot(self):
         with self.assertRaisesRegex(ValueError, "target"):
             validate_manifest(self.manifest, dict(self.target, id="different-hardware"))
