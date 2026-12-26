@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import aster_board
 from import_contract import platform_files
 
 
@@ -18,7 +19,7 @@ class PlatformImport(unittest.TestCase):
             )
             api = {
                 'product': 'aster',
-                'abi': '4.4.0',
+                'abi': aster_board.API['abi'],
                 'feature_bits': {'display': 0, 'media-player': 23},
             }
 

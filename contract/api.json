@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "product": "aster",
-  "abi": "4.7.0",
+  "abi": "5.0.0",
   "imports": {
     "env": [
       "__cxa_allocate_exception",
@@ -10,106 +10,12 @@
       "_strdup",
       "abort",
       "abortStackOverflow",
-      "aster_accel_read",
-      "aster_app_exit",
-      "aster_app_set_framerate",
-      "aster_appmgr_count",
-      "aster_appmgr_install",
-      "aster_appmgr_list",
-      "aster_appmgr_start",
-      "aster_appmgr_uninstall",
-      "aster_audio_capture_close",
-      "aster_audio_capture_finish",
-      "aster_audio_capture_open",
-      "aster_audio_capture_read",
-      "aster_audio_effect_load",
-      "aster_audio_effect_load_memory",
-      "aster_audio_effect_play",
-      "aster_audio_effect_play_ex",
-      "aster_audio_effect_set_params",
-      "aster_audio_effect_stop",
-      "aster_audio_effect_unload",
-      "aster_audio_get_info",
-      "aster_audio_get_lyrics",
-      "aster_audio_get_state",
-      "aster_audio_get_volume",
-      "aster_audio_pause",
-      "aster_audio_record",
-      "aster_audio_resume",
-      "aster_audio_seek",
-      "aster_audio_set_volume",
-      "aster_audio_start_file",
-      "aster_audio_stop",
-      "aster_audio_stream_close",
-      "aster_audio_stream_finish",
-      "aster_audio_stream_open",
-      "aster_audio_stream_status",
-      "aster_audio_stream_write",
-      "aster_cam_info",
-      "aster_cam_read",
-      "aster_cli_exec",
-      "aster_display_count",
-      "aster_display_get_info",
-      "aster_fs_close",
-      "aster_fs_closedir",
-      "aster_fs_dir_next",
-      "aster_fs_mkdir",
-      "aster_fs_open",
-      "aster_fs_opendir",
-      "aster_fs_read",
-      "aster_fs_seek",
-      "aster_fs_stat",
-      "aster_fs_unlink",
-      "aster_fs_write",
-      "aster_gfx_accel_get_info",
-      "aster_gfx_accel_render",
-      "aster_gfx_accel_render_batch",
-      "aster_gfx_bmp_free",
-      "aster_gfx_bmp_load",
-      "aster_gfx_exec",
-      "aster_gfx_fonts_pending",
-      "aster_gfx_text_w",
-      "aster_gyro_read",
-      "aster_img_probe",
-      "aster_img_render",
-      "aster_imu_get_info",
-      "aster_imu_read",
-      "aster_input_get_info",
-      "aster_input_keys_state",
-      "aster_input_touch",
-      "aster_kv_delete",
-      "aster_kv_get",
-      "aster_kv_set",
-      "aster_log",
-      "aster_net_cancel",
-      "aster_net_close",
-      "aster_net_info",
-      "aster_net_io",
-      "aster_net_open",
-      "aster_net_status",
-      "aster_player_bt_list",
-      "aster_player_control",
-      "aster_player_get_info",
-      "aster_surface_acquire",
-      "aster_surface_create",
-      "aster_surface_destroy",
-      "aster_surface_flush",
-      "aster_surface_present",
-      "aster_system_get_abi_version",
-      "aster_system_get_info",
-      "aster_system_has_feature",
-      "aster_time_get",
-      "aster_time_now_ms",
-      "aster_timer_create",
-      "aster_timer_destroy",
-      "aster_wifi_connect",
-      "aster_wifi_disconnect",
-      "aster_wifi_forget",
-      "aster_wifi_get_saved_ssid",
-      "aster_wifi_reconnect",
-      "aster_wifi_scan_results",
-      "aster_wifi_scan_start",
-      "aster_wifi_status",
+      "aster_gfx_call",
+      "aster_hw_call",
+      "aster_media_call",
+      "aster_net_call",
+      "aster_storage_call",
+      "aster_sys_call",
       "atoi",
       "calloc",
       "clock",
@@ -159,106 +65,431 @@
     ]
   },
   "signatures": {
-    "aster_gfx_accel_get_info": "(ii)i",
-    "aster_gfx_accel_render": "(ii)i",
-    "aster_gfx_accel_render_batch": "(ii)i",
-    "aster_cli_exec": "(iiii)i",
-    "aster_player_bt_list": "(ii)i",
-    "aster_player_get_info": "(ii)i",
-    "aster_player_control": "(ii)i",
-    "aster_app_exit": "(i)",
-    "aster_app_set_framerate": "(i)i",
-    "aster_appmgr_count": "()i",
-    "aster_appmgr_list": "(iii)i",
-    "aster_appmgr_start": "(ii)i",
-    "aster_appmgr_install": "(iiii)i",
-    "aster_system_get_info": "(ii)i",
-    "aster_appmgr_uninstall": "(ii)i",
-    "aster_audio_get_info": "(ii)i",
-    "aster_audio_get_lyrics": "(ii)i",
-    "aster_audio_get_state": "(ii)i",
-    "aster_audio_get_volume": "()i",
-    "aster_audio_effect_load": "(ii)i",
-    "aster_audio_effect_load_memory": "(ii)i",
-    "aster_audio_effect_play": "(i)i",
-    "aster_audio_effect_play_ex": "(iii)i",
-    "aster_audio_effect_set_params": "(iii)i",
-    "aster_audio_effect_stop": "(ii)i",
-    "aster_audio_effect_unload": "(i)i",
-    "aster_audio_pause": "()i",
-    "aster_audio_capture_open": "(ii)i",
-    "aster_audio_capture_read": "(iii)i",
-    "aster_audio_capture_finish": "(i)i",
-    "aster_audio_capture_close": "(i)i",
-    "aster_audio_record": "(ii)i",
-    "aster_audio_resume": "()i",
-    "aster_audio_seek": "(i)i",
-    "aster_audio_set_volume": "(i)i",
-    "aster_audio_start_file": "(ii)i",
-    "aster_audio_stream_open": "(i)i",
-    "aster_audio_stream_write": "(iii)i",
-    "aster_audio_stream_finish": "(i)i",
-    "aster_audio_stream_status": "(iii)i",
-    "aster_audio_stream_close": "(i)i",
-    "aster_audio_stop": "()i",
-    "aster_display_count": "()i",
-    "aster_display_get_info": "(iii)i",
-    "aster_fs_closedir": "(i)i",
-    "aster_fs_close": "(i)i",
-    "aster_fs_dir_next": "(iiii)i",
-    "aster_fs_mkdir": "(ii)i",
-    "aster_fs_open": "(iiii)i",
-    "aster_fs_opendir": "(iii)i",
-    "aster_fs_read": "(iii)i",
-    "aster_fs_seek": "(iii)i",
-    "aster_fs_stat": "(iiii)i",
-    "aster_fs_unlink": "(ii)i",
-    "aster_fs_write": "(iii)i",
-    "aster_img_probe": "(iiii)i",
-    "aster_img_render": "(iiii)i",
-    "aster_input_get_info": "(ii)i",
-    "aster_input_keys_state": "(ii)i",
-    "aster_imu_get_info": "(ii)i",
-    "aster_imu_read": "(ii)i",
-    "aster_accel_read": "(ii)i",
-    "aster_gyro_read": "(ii)i",
-    "aster_cam_info": "(ii)i",
-    "aster_cam_read": "(ii)i",
-    "aster_input_touch": "(ii)i",
-    "aster_kv_delete": "(ii)i",
-    "aster_kv_get": "(iiii)i",
-    "aster_kv_set": "(iiii)i",
-    "aster_log": "(iii)",
-    "aster_surface_acquire": "(iii)i",
-    "aster_surface_create": "(iii)i",
-    "aster_surface_destroy": "(i)i",
-    "aster_surface_flush": "(iiiiiii)i",
-    "aster_surface_present": "(i)i",
-    "aster_gfx_exec": "(iiiiiiiii)i",
-    "aster_gfx_text_w": "(iii)i",
-    "aster_gfx_fonts_pending": "()i",
-    "aster_gfx_bmp_load": "(iiiiiii)i",
-    "aster_gfx_bmp_free": "(i)i",
-    "aster_system_get_abi_version": "()i",
-    "aster_system_has_feature": "(i)i",
-    "aster_time_get": "(ii)i",
-    "aster_time_now_ms": "()i",
-    "aster_timer_create": "(iiii)i",
-    "aster_timer_destroy": "(i)i",
-    "aster_wifi_connect": "(iiii)i",
-    "aster_wifi_disconnect": "()i",
-    "aster_wifi_forget": "()i",
-    "aster_wifi_get_saved_ssid": "(ii)i",
-    "aster_wifi_reconnect": "()i",
-    "aster_wifi_scan_results": "(ii)i",
-    "aster_net_info": "(ii)i",
-    "aster_net_open": "(ii)i",
-    "aster_net_io": "(iiii)i",
-    "aster_net_status": "(iii)i",
-    "aster_net_cancel": "(i)i",
-    "aster_net_close": "(i)i",
-    "aster_wifi_scan_start": "()i",
-    "aster_wifi_status": "(ii)i"
+    "aster_sys_call": "(iiiiii)i",
+    "aster_storage_call": "(iiiiii)i",
+    "aster_hw_call": "(iiiiii)i",
+    "aster_gfx_call": "(iiiiii)i",
+    "aster_media_call": "(iiiiii)i",
+    "aster_net_call": "(iiiiii)i"
+  },
+  "domains": {
+    "aster_sys_call": [
+      1,
+      3,
+      4,
+      6,
+      12
+    ],
+    "aster_storage_call": [
+      8
+    ],
+    "aster_hw_call": [
+      7,
+      15
+    ],
+    "aster_gfx_call": [
+      9,
+      10,
+      14
+    ],
+    "aster_media_call": [
+      2,
+      5
+    ],
+    "aster_net_call": [
+      11,
+      13
+    ]
+  },
+  "operations": {
+    "aster_app_set_framerate": {
+      "route": 196869,
+      "argc": 1
+    },
+    "aster_appmgr_count": {
+      "route": 262401,
+      "argc": 0
+    },
+    "aster_appmgr_list": {
+      "route": 262402,
+      "argc": 3
+    },
+    "aster_appmgr_start": {
+      "route": 262403,
+      "argc": 2
+    },
+    "aster_appmgr_uninstall": {
+      "route": 262404,
+      "argc": 2
+    },
+    "aster_appmgr_install": {
+      "route": 262405,
+      "argc": 4
+    },
+    "aster_audio_get_info": {
+      "route": 327940,
+      "argc": 2
+    },
+    "aster_audio_set_volume": {
+      "route": 327959,
+      "argc": 1
+    },
+    "aster_audio_get_volume": {
+      "route": 327943,
+      "argc": 0
+    },
+    "aster_audio_record": {
+      "route": 327956,
+      "argc": 2
+    },
+    "aster_audio_capture_open": {
+      "route": 327952,
+      "argc": 2
+    },
+    "aster_audio_capture_read": {
+      "route": 327953,
+      "argc": 3
+    },
+    "aster_audio_capture_finish": {
+      "route": 327954,
+      "argc": 1
+    },
+    "aster_audio_capture_close": {
+      "route": 327955,
+      "argc": 1
+    },
+    "aster_audio_start_file": {
+      "route": 327960,
+      "argc": 2
+    },
+    "aster_audio_effect_load": {
+      "route": 327944,
+      "argc": 2
+    },
+    "aster_audio_effect_load_memory": {
+      "route": 327945,
+      "argc": 2
+    },
+    "aster_audio_effect_play": {
+      "route": 327946,
+      "argc": 1
+    },
+    "aster_audio_effect_unload": {
+      "route": 327950,
+      "argc": 1
+    },
+    "aster_audio_effect_play_ex": {
+      "route": 327947,
+      "argc": 3
+    },
+    "aster_audio_effect_set_params": {
+      "route": 327948,
+      "argc": 3
+    },
+    "aster_audio_effect_stop": {
+      "route": 327949,
+      "argc": 2
+    },
+    "aster_audio_pause": {
+      "route": 327951,
+      "argc": 0
+    },
+    "aster_audio_resume": {
+      "route": 327957,
+      "argc": 0
+    },
+    "aster_audio_stop": {
+      "route": 327966,
+      "argc": 0
+    },
+    "aster_audio_get_state": {
+      "route": 327942,
+      "argc": 2
+    },
+    "aster_audio_seek": {
+      "route": 327958,
+      "argc": 1
+    },
+    "aster_audio_get_lyrics": {
+      "route": 327941,
+      "argc": 2
+    },
+    "aster_audio_stream_open": {
+      "route": 327961,
+      "argc": 1
+    },
+    "aster_audio_stream_write": {
+      "route": 327962,
+      "argc": 3
+    },
+    "aster_audio_stream_finish": {
+      "route": 327963,
+      "argc": 1
+    },
+    "aster_audio_stream_status": {
+      "route": 327964,
+      "argc": 3
+    },
+    "aster_audio_stream_close": {
+      "route": 327965,
+      "argc": 1
+    },
+    "aster_cam_info": {
+      "route": 459013,
+      "argc": 2
+    },
+    "aster_cam_read": {
+      "route": 459014,
+      "argc": 2
+    },
+    "aster_cli_exec": {
+      "route": 196865,
+      "argc": 4
+    },
+    "aster_display_count": {
+      "route": 590092,
+      "argc": 0
+    },
+    "aster_display_get_info": {
+      "route": 590086,
+      "argc": 3
+    },
+    "aster_fs_open": {
+      "route": 524545,
+      "argc": 4
+    },
+    "aster_fs_read": {
+      "route": 524546,
+      "argc": 3
+    },
+    "aster_fs_write": {
+      "route": 524547,
+      "argc": 3
+    },
+    "aster_fs_seek": {
+      "route": 524548,
+      "argc": 3
+    },
+    "aster_fs_close": {
+      "route": 524549,
+      "argc": 1
+    },
+    "aster_fs_mkdir": {
+      "route": 524550,
+      "argc": 2
+    },
+    "aster_fs_unlink": {
+      "route": 524551,
+      "argc": 2
+    },
+    "aster_fs_stat": {
+      "route": 524552,
+      "argc": 4
+    },
+    "aster_fs_dir_next": {
+      "route": 524554,
+      "argc": 4
+    },
+    "aster_fs_opendir": {
+      "route": 524553,
+      "argc": 3
+    },
+    "aster_fs_closedir": {
+      "route": 524555,
+      "argc": 1
+    },
+    "aster_gfx_exec": {
+      "route": 590081,
+      "argc": 9
+    },
+    "aster_gfx_fonts_pending": {
+      "route": 590083,
+      "argc": 0
+    },
+    "aster_gfx_text_w": {
+      "route": 590082,
+      "argc": 3
+    },
+    "aster_gfx_bmp_load": {
+      "route": 590084,
+      "argc": 7
+    },
+    "aster_gfx_bmp_free": {
+      "route": 590085,
+      "argc": 1
+    },
+    "aster_gfx_accel_get_info": {
+      "route": 917761,
+      "argc": 2
+    },
+    "aster_gfx_accel_render": {
+      "route": 917762,
+      "argc": 2
+    },
+    "aster_gfx_accel_render_batch": {
+      "route": 917763,
+      "argc": 2
+    },
+    "aster_img_probe": {
+      "route": 655617,
+      "argc": 4
+    },
+    "aster_img_render": {
+      "route": 655618,
+      "argc": 4
+    },
+    "aster_imu_get_info": {
+      "route": 459011,
+      "argc": 2
+    },
+    "aster_imu_read": {
+      "route": 459012,
+      "argc": 2
+    },
+    "aster_input_get_info": {
+      "route": 983297,
+      "argc": 2
+    },
+    "aster_input_touch": {
+      "route": 983298,
+      "argc": 2
+    },
+    "aster_input_keys_state": {
+      "route": 459015,
+      "argc": 2
+    },
+    "aster_kv_set": {
+      "route": 524556,
+      "argc": 4
+    },
+    "aster_kv_get": {
+      "route": 524557,
+      "argc": 4
+    },
+    "aster_kv_delete": {
+      "route": 524558,
+      "argc": 2
+    },
+    "aster_net_info": {
+      "route": 721153,
+      "argc": 2
+    },
+    "aster_net_open": {
+      "route": 721154,
+      "argc": 2
+    },
+    "aster_net_io": {
+      "route": 721156,
+      "argc": 4
+    },
+    "aster_net_status": {
+      "route": 721155,
+      "argc": 3
+    },
+    "aster_net_cancel": {
+      "route": 721157,
+      "argc": 1
+    },
+    "aster_net_close": {
+      "route": 721158,
+      "argc": 1
+    },
+    "aster_player_get_info": {
+      "route": 327938,
+      "argc": 2
+    },
+    "aster_player_control": {
+      "route": 327939,
+      "argc": 2
+    },
+    "aster_player_bt_list": {
+      "route": 327937,
+      "argc": 2
+    },
+    "aster_accel_read": {
+      "route": 459009,
+      "argc": 2
+    },
+    "aster_gyro_read": {
+      "route": 459010,
+      "argc": 2
+    },
+    "aster_surface_create": {
+      "route": 590087,
+      "argc": 3
+    },
+    "aster_surface_destroy": {
+      "route": 590088,
+      "argc": 1
+    },
+    "aster_surface_acquire": {
+      "route": 590089,
+      "argc": 3
+    },
+    "aster_surface_present": {
+      "route": 590090,
+      "argc": 1
+    },
+    "aster_surface_flush": {
+      "route": 590091,
+      "argc": 7
+    },
+    "aster_system_has_feature": {
+      "route": 196868,
+      "argc": 1
+    },
+    "aster_system_get_abi_version": {
+      "route": 196866,
+      "argc": 0
+    },
+    "aster_system_get_info": {
+      "route": 196867,
+      "argc": 2
+    },
+    "aster_time_get": {
+      "route": 393473,
+      "argc": 2
+    },
+    "aster_timer_create": {
+      "route": 786689,
+      "argc": 4
+    },
+    "aster_timer_destroy": {
+      "route": 786690,
+      "argc": 1
+    },
+    "aster_wifi_scan_start": {
+      "route": 852225,
+      "argc": 0
+    },
+    "aster_wifi_scan_results": {
+      "route": 852226,
+      "argc": 2
+    },
+    "aster_wifi_connect": {
+      "route": 852227,
+      "argc": 4
+    },
+    "aster_wifi_disconnect": {
+      "route": 852228,
+      "argc": 0
+    },
+    "aster_wifi_reconnect": {
+      "route": 852229,
+      "argc": 0
+    },
+    "aster_wifi_forget": {
+      "route": 852230,
+      "argc": 0
+    },
+    "aster_wifi_status": {
+      "route": 852231,
+      "argc": 2
+    },
+    "aster_wifi_get_saved_ssid": {
+      "route": 852232,
+      "argc": 2
+    }
   },
   "package_format": "ASTP",
   "runtime": {
@@ -300,5 +531,17 @@
     "graphics-accel": 24,
     "cli": 25,
     "storage.app": 11
+  },
+  "permissions": {
+    "fs": 1,
+    "kv": 2,
+    "appmgr": 4,
+    "sd": 8,
+    "wifi": 16,
+    "net": 32,
+    "cli": 64,
+    "pcm": 128,
+    "mic": 256,
+    "camera": 512
   }
 }

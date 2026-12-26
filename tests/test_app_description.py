@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import subprocess
 import tempfile
@@ -37,8 +38,9 @@ class Description(unittest.TestCase):
             (app.dir / 'src/main.c').write_text('int aster_app_init(void) {return 0;}')
             subprocess.run([sys.executable, str(ROOT / 'tools/build.py'), d,
                             '--target', 'xtensa', '--no-aot'],
-                           check=True, capture_output=True, text=True)
-            package = ROOT / 'dist/xtensa/test.description.ast'
+                           check=True, capture_output=True, text=True,
+                           env=dict(os.environ, ASTER_WORKSPACE=d))
+            package = app.dir / 'dist/xtensa/test.description.ast'
             self.assertEqual(check(package, board='xtensa')['description'], text)
 
     def test_rejects_oversize_and_non_text(self):

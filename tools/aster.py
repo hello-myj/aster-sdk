@@ -308,7 +308,11 @@ def main(argv=None):
         import components
 
         return (components.firmware if argv[0] == 'firmware' else components.simulator)(argv[1:])
-    device_commands = {'ports', 'probe', 'push', 'shell', 'debug', 'screenshot', 'flash'}
+    if argv and argv[0] == 'diagnose':
+        import diagnose
+
+        return diagnose.main(argv[1:])
+    device_commands = {'ports', 'probe', 'push', 'shell', 'debug', 'touch', 'screenshot', 'flash'}
     if argv and argv[0] in device_commands:
         return subprocess.call(tool_command('device') + argv)
     if argv and argv[0] == 'server':
@@ -323,6 +327,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('firmware', add_help=False, help='List, download or flash pinned firmware')
     commands.add_parser('sim', add_help=False, help='Launch the desktop system simulator')
+    commands.add_parser('diagnose', add_help=False, help='Summarize local serial logs and touch reports')
     commands.add_parser(
         'server', add_help=False, help='First-boot resource server; use server --help'
     )

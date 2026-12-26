@@ -1,0 +1,9 @@
+[app]
+id = "aster.svc.bench"
+name = "Service bench"
+version = "0.1.0"
+supported_boards = ["osptek-p4-st7102"]
+sources = ["main.c"]
+initial_memory = 131072
+max_memory = 524288
+stack = 16384

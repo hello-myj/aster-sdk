@@ -9,8 +9,12 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import setup_server as setup
+import aster_board
 import static_distribution as static
 from test_setup_server import font
+
+ABI = aster_board.API['abi']
+MINIMUM = setup.numeric_version(ABI)
 
 
 class StaticDistribution(unittest.TestCase):
@@ -31,7 +35,7 @@ class StaticDistribution(unittest.TestCase):
         }
         manifest = {
             'version': '0.2.0',
-            'abi': {'min': '4.3'},
+            'abi': {'min': ABI},
             'requires': ['display', 'touch', 'filesystem', 'storage.app', 'http'],
         }
         self.setup = self.root / 'setup'
@@ -66,7 +70,7 @@ class StaticDistribution(unittest.TestCase):
                 'target': target,
                 'boards': [board],
                 'screens': [screen],
-                'abi_min': [4, 1, 0],
+                'abi_min': MINIMUM,
                 'requires': ['display', 'touch'],
                 'permissions': [],
                 'description': 'Test',
@@ -177,7 +181,7 @@ class StaticDistribution(unittest.TestCase):
             id='aster.hifi',
             boards=[],
             screens=[[460, 460]],
-            abi_min=[4, 5, 0],
+            abi_min=MINIMUM,
             requires=['display', 'touch', 'media-player'],
         )
         raw = setup.encode(app)
@@ -188,7 +192,7 @@ class StaticDistribution(unittest.TestCase):
         self.export(boards=[board, 'osptek-p4-st7102', 'aster.esp32s3.lckfb'])
         basic = json.loads((self.output / f'catalog-{board}-riscv-0.json').read_bytes())
         self.assertEqual(basic['items'], [])
-        self.assertEqual(basic['extended_abi'], 0x40500)
+        self.assertEqual(basic['extended_abi'], int.from_bytes(bytes(MINIMUM), 'big'))
         self.assertEqual(basic['extended_features'], (1 << 23) | 3)
         full = json.loads((self.output / f'catalog-extended-{board}-riscv-0.json').read_bytes())
         self.assertEqual([i['release'] for i in full['items']], [release])
@@ -213,7 +217,7 @@ class StaticDistribution(unittest.TestCase):
 
         original = self.store / 'releases' / self.ids[0]
         app = dict(json.loads((original / 'release.json').read_bytes()),
-                   boards=[], abi_min=[4, 5, 0], requires=['media-player'])
+                   boards=[], abi_min=MINIMUM, requires=['media-player'])
         raw = setup.encode(app)
         key = hashlib.sha256(raw).hexdigest()
         shutil.copytree(original, original.parent / key)

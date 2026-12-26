@@ -1,6 +1,6 @@
 ---
 name: aster-app-development
-description: 使用 Aster APP SDK ABI 4.7 开发 C/WASM/AOT 应用。当用户要求创建 Aster APP 工程、编写游戏或图形应用、添加触摸交互和设备功能、构建打包部署，或要求只读开发手册进行开发时使用。基于自包含手册，不需要读取 SDK、固件或工具源码。4.0 不兼容 3.x，旧 APP 必须重编后重装。
+description: 使用 Aster APP SDK ABI 5.0 开发 C/WASM/AOT 应用。当用户要求创建 Aster APP 工程、编写游戏或图形应用、添加触摸交互和设备功能、构建打包部署，或要求只读开发手册进行开发时使用。基于自包含手册，不需要读取 SDK、固件或工具源码。旧 APP 须用 5.0 SDK 重编后重装。
 ---
 
 # Aster APP 开发
@@ -27,23 +27,23 @@ description: 使用 Aster APP SDK ABI 4.7 开发 C/WASM/AOT 应用。当用户�
 
 字体与图片质量按手册第14节处理：保持原生小字号和整数基线；透明文字更新先恢复旧背景。像素画与照片按实际显示尺寸选择采样；可选素材脚本依赖Pillow，不是APP编译或固件环境依赖。不要把GFX的黑色透明键误当独立alpha。
 
-网络应用的 `abi_min` 为 4.0。TCP/UDP 按第 15 节，需要 `network` 和 `net`。HTTP 按第 16 节，MQTT 按第 18 节，WebSocket 按第 19 节。调用原来的函数名。全设备两个连接槽，TLS 一个名额。在事件里轮询，`EAGAIN` 下次再试。终态句柄要 close。模拟器真实通信加 `--network`，不与回放同时使用。
+应用调用 SDK 类型化 API，按系统、存储、硬件、图形、音视频、网络六个功能域进入固件。最低 ABI 为 5.0。TCP/UDP 按第 15 节，需要 `network` 和 `net`。HTTP 按第 16 节，MQTT 按第 18 节，WebSocket 按第 19 节。调用原来的函数名。全设备两个连接槽，TLS 一个名额。在事件里轮询，`EAGAIN` 下次再试。终态句柄要 close。模拟器真实通信加 `--network`，不与回放同时使用。
 
 MP3 边下载边播放按第 17 节，需要 `audio-out` 和 `audio-stream`。`write` 可能只接受一部分。HTTP 成功结束才 `finish`。模拟器不提供 `audio-stream`。
 
-持续引擎音等使用 ABI 4.1 的连续音效，先读 [连续音效说明](../../../docs/continuous-audio.md)。play_ex 启动一次；参数变化使用 set_params，单独停止使用 effect_stop。新导入必须 abi_min=4.1；不要用低频 FRAME 反复 play 模拟循环。首版切歌、流式音乐交接和 SD 压力连续性尚未验收，不能承诺无缝。
+持续引擎音等使用 连续音效，先读 [连续音效说明](../../../docs/continuous-audio.md)。play_ex 启动一次；参数变化使用 set_params，单独停止使用 effect_stop。不要用低频 FRAME 反复 play 模拟循环。首版切歌、流式音乐交接和 SD 压力连续性尚未验收，不能承诺无缝。
 
-ABI 4.4 起提供可选 `media-player` 服务，先读手册文末 ABI 4.4 节。系统会话可跨 APP 退出保留；不要退出时自动停止。蓝牙接收与本地播放按能力查询和异步状态切换，无后端返回 ENOTSUP；Windows 模拟器 1.2.0 可解析 ABI 4.7 并链接播放器导入，未实现播放后端时返回 ENOTSUP。需要 `media-player` 的应用在鱼鹰 P4C5 或 FAKE POD 实机验证，经典蓝牙音频在 FAKE POD 上验证。
+平台提供可选 `media-player` 服务，先读手册的媒体播放器章节。系统会话可跨 APP 退出保留；不要退出时自动停止。蓝牙接收与本地播放按能力查询和异步状态切换，无后端返回 ENOTSUP；模拟器未实现播放后端时返回 ENOTSUP。需要 `media-player` 的应用在鱼鹰 P4C5 或 FAKE POD 实机验证，经典蓝牙音频在 FAKE POD 上验证。
 
-音乐 APP 可检查 `ASTER_PLAYER_CAP_SYSTEM_OUTPUT`。支持时给 `PLAY_FILE` 传 `ASTER_PLAYER_OUTPUT_SYSTEM`，由固件在音箱连接后接管当前播放。旧固件的选路方式见手册 ABI 4.5 蓝牙音频输出一节。
+音乐 APP 可检查 `ASTER_PLAYER_CAP_SYSTEM_OUTPUT`。支持时给 `PLAY_FILE` 传 `ASTER_PLAYER_OUTPUT_SYSTEM`，由固件在音箱连接后接管当前播放。
 
-蓝牙耳机/音箱输出使用手册 ABI 4.5 节，先检查 BT_SOURCE capability，查询有界设备列表，再按蓝牙地址连接。发送模式和接收模式互斥，文件路径仍受沙箱约束；SBC 是有损，不能标作无损输出。
+蓝牙耳机/音箱输出使用手册的蓝牙音频输出章节，先检查 BT_SOURCE capability，查询有界设备列表，再按蓝牙地址连接。发送模式和接收模式互斥，文件路径仍受沙箱约束；SBC 是有损，不能标作无损输出。
 
 安装前用 `aster verify PACKAGE` 读取包内架构、`supported_boards` 和 `requires`。串口 `aster deploy` 接受一个 AST；独立资源目录走商城安装或桌面 `aster sim --resources`。示例的最低 ABI 以其 `app.toml` 为准。
 
 桌面简介写在 `[app].description`，限单行 127 个 UTF-8 字节。图标用 `[app].icon` 指向 ASTI 文件，例如 `assets/icon.bin`。安装包的简介和图标随应用覆盖安装更新。完整的清单字段见 [APP 开发手册](../../../docs/app-development.md)。
 
-录音机和语音输入从 ABI 4.6 起使用手册的连续麦克风接口。声明 `audio-in`，打开时读取实际 PCM 格式，按帧非阻塞读取，停止后排空并关闭。写 SD 卡声明 `fs` 和 `sd`。
+录音机和语音输入使用手册的连续麦克风接口。声明 `audio-in`，打开时读取实际 PCM 格式，按帧非阻塞读取，停止后排空并关闭。写 SD 卡声明 `fs` 和 `sd`。
 
 
-ABI 4.7 提供可选的 RGB565 光栅加速和 APP CLI，见手册文末。使用新导入时设置 `abi_min = "4.7"`。图形应用在 `optional` 声明 `graphics-accel`，启动时查询能力和后端上限，无法绘制的区域用同一个 APP 的软件路径。支持双条带 profile 时可以批量提交，否则沿用单块加速。若支持索引扫描线段，按手册选择逐行 span 或扫描线段。CLI 只调用手册列出的命令，声明 `cli`。Wi-Fi 重连另需原有 `wifi` 权限。模拟器覆盖能力缺失时的降级路径。
+ABI 5.0 提供可选的 RGB565 光栅加速和 APP CLI，见手册文末。图形应用在 `optional` 声明 `graphics-accel`，启动时查询能力和后端上限，无法绘制的区域用同一个 APP 的软件路径。支持双条带 profile 时可以批量提交，否则沿用单块加速。若支持索引扫描线段，按手册选择逐行 span 或扫描线段。CLI 只调用手册列出的命令，声明 `cli`。Wi-Fi 重连另需原有 `wifi` 权限。模拟器覆盖能力缺失时的降级路径。

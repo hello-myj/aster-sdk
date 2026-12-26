@@ -5,14 +5,13 @@ Validates, without a device:
   * ASTP header (magic/version/bounds, same checks as services/aster_pkg.c)
   * manifest JSON + required fields + ABI major
   * optional sha256 cross-checks
-  * wasm import set == firmware "env" natives (runtime/aster_native.c)
-                 + libc-builtin (WAMR, WAMR_BUILD_LIBC_BUILTIN=1, WASI off)
+  * wasm function imports restricted to the service domains declared by the
+    SDK contract, with their ABI signatures, plus WAMR libc builtins
   * required lifecycle exports
 Import names are read from the versioned contract bundled with this SDK.
 """
 import json
 import os
-import re
 import struct
 import sys
 from pathlib import Path
@@ -24,22 +23,10 @@ from runtime_paths import sdk_root
 
 SDK_ROOT = sdk_root()
 CONTRACT = json.loads((SDK_ROOT / "contract" / "api.json").read_text())
+DOMAIN_IMPORTS = frozenset(CONTRACT.get("domains", {}))
 
 REQUIRED_EXPORTS = ["aster_app_init", "aster_app_start", "aster_app_stop",
                     "aster_app_event"]
-
-_cache = {}
-
-
-def firmware_abi_major() -> str:
-    """ASTER_ABI_MAJOR from abi/include/aster/system.h (source of truth)."""
-    if "abi_major" not in _cache:
-        txt = (SDK_ROOT / "include" / "aster" / "system.h").read_text()
-        m = re.search(r"#define\s+ASTER_ABI_MAJOR\s+(\d+)", txt)
-        assert m, "ASTER_ABI_MAJOR not found in system.h"
-        _cache["abi_major"] = m.group(1)
-    return _cache["abi_major"]
-
 
 def expected_aot_id(board=None) -> int:
     """The AOT target id `board`'s firmware will accept, as a number.
@@ -87,6 +74,23 @@ def wasm_sections(b):
         i += size
 
 
+def wasm_function_types(payload):
+    """Read the wasm32 function types referenced by imported functions."""
+    count, pos = uleb(payload, 0)
+    types = []
+    for _ in range(count):
+        assert pos < len(payload) and payload[pos] == 0x60, "invalid wasm function type"
+        n, pos = uleb(payload, pos + 1)
+        assert n <= len(payload) - pos, "truncated wasm parameters"
+        args = payload[pos:pos + n]
+        n, pos = uleb(payload, pos + n)
+        assert n <= len(payload) - pos, "truncated wasm results"
+        types.append((args, payload[pos:pos + n]))
+        pos += n
+    assert pos == len(payload), "invalid wasm type section length"
+    return types
+
+
 def wasm_io_symbols(wasm):
     """return (imports, exports) as lists of (module, name, kind) / name"""
     def read_name(payload, j):
@@ -103,8 +107,12 @@ def wasm_io_symbols(wasm):
         return j
 
     imports, exports = [], []
+    types = None
     for sid, payload in wasm_sections(wasm):
-        if sid == 2:  # import
+        if sid == 1:
+            assert types is None, "duplicate wasm type section"
+            types = wasm_function_types(payload)
+        elif sid == 2:  # import
             j = 0
             cnt, j = uleb(payload, j)
             for _ in range(cnt):
@@ -114,7 +122,12 @@ def wasm_io_symbols(wasm):
                 kind = payload[j]
                 j += 1
                 if kind == 0:      # func
-                    _, j = uleb(payload, j)
+                    index, j = uleb(payload, j)
+                    assert types is not None and index < len(types), "invalid wasm import type index"
+                    if mod == "env" and nm in DOMAIN_IMPORTS:
+                        assert CONTRACT["signatures"].get(nm) == "(iiiiii)i", f"SDK signature for {nm}"
+                        assert types[index] == (b"\x7f" * 6, b"\x7f"), (
+                            f"invalid env.{nm} signature, expected (iiiiii)i")
                 elif kind == 1:    # table
                     assert j < len(payload) and payload[j] in (0x70, 0x6f), "unsupported wasm table type"
                     j += 1
@@ -128,6 +141,8 @@ def wasm_io_symbols(wasm):
                 assert j <= len(payload), "truncated wasm import descriptor"
                 imports.append((mod, nm, kind))
             assert j == len(payload), "invalid wasm import section length"
+        elif sid == 8:
+            raise AssertionError("WASM start section runs before the application watchdog")
         elif sid == 7:  # export
             j = 0
             cnt, j = uleb(payload, j)
@@ -135,6 +150,8 @@ def wasm_io_symbols(wasm):
                 name, j = read_name(payload, j)
                 assert j < len(payload), "truncated wasm export kind"
                 assert payload[j] <= 4, "unsupported wasm export kind"
+                if payload[j] == 0 and name in ("__post_instantiate", "__wasm_call_ctors"):
+                    raise AssertionError(f"implicit initializer {name} must run under aster_app_init")
                 j += 1
                 _, j = uleb(payload, j)
                 exports.append(name)
@@ -144,7 +161,34 @@ def wasm_io_symbols(wasm):
 
 def allowed_env_imports():
     """Names from the pinned release contract, independent of firmware sources."""
-    return set(CONTRACT["imports"]["env"])
+    return {name for name in CONTRACT["imports"]["env"]
+            if name in DOMAIN_IMPORTS or not name.startswith("aster_")}
+
+
+def validate_wasm(wasm, target):
+    """Apply the same import and lifecycle checks before AOT and after packaging."""
+    if not __debug__:
+        raise RuntimeError("Package verification requires Python without -O")
+    imports, exports = wasm_io_symbols(wasm)
+    missing = [e for e in REQUIRED_EXPORTS if e not in exports]
+    assert not missing, f"missing exports: {missing}"
+
+    allow = allowed_env_imports()
+    # Target metadata can only narrow the contract. Keep libc available.
+    if "supported_imports" in target:
+        allow.difference_update(DOMAIN_IMPORTS.difference(target["supported_imports"]))
+    bad = []
+    domains = set()
+    for mod, nm, kind in imports:
+        if kind != 0:
+            bad.append(f"{mod}.{nm}(kind {kind})")
+        elif mod != "env" or nm not in allow:
+            bad.append(f"{mod}.{nm}")
+        elif nm in DOMAIN_IMPORTS:
+            assert nm not in domains, f"duplicate env.{nm}"
+            domains.add(nm)
+    assert not bad, f"imports not provided by firmware: {bad}"
+    return imports, exports
 
 
 def check(path, pub_pem=None, board=None):
@@ -208,9 +252,8 @@ def check(path, pub_pem=None, board=None):
             f"manifest.orientation {man['orientation']!r} is not one of "
             f"{sorted(aster_board.ORIENTATIONS)}; the device would drop it "
             f"(app follows the panel) rather than reject the package")
-    # abi major must equal the firmware's, mirroring the install gate in
-    # services/aster_pkg.c. Read it from the header single source of truth.
-    assert man["abi"]["min"].split(".")[0] == firmware_abi_major(), "abi major"
+    from target_checks import validate_manifest
+    validate_manifest(man, target)
 
     import hashlib
     if "wasm_sha256" in man:
@@ -224,28 +267,7 @@ def check(path, pub_pem=None, board=None):
             f"({aster_board.get(board)['aot_target']}) -- install would drop the "
             "aot and run the app interpreted")
 
-    from target_checks import validate_manifest
-    validate_manifest(man, target)
-    imports, exports = wasm_io_symbols(b[wo:wo + wl])
-    missing = [e for e in REQUIRED_EXPORTS if e not in exports]
-    assert not missing, f"missing exports: {missing}"
-
-    allow = allowed_env_imports()
-    if "supported_imports" in target:
-        allow = {n for n in allow if not n.startswith("aster_")} | set(target["supported_imports"])
-    bad = []
-    for mod, nm, kind in imports:
-        if kind != 0:  # only function imports are resolvable here
-            bad.append(f"{mod}.{nm}(kind {kind})")
-        elif mod != "env":
-            bad.append(f"{mod}.{nm}")
-        elif nm not in allow:
-            bad.append(f"env.{nm}")
-    assert not bad, f"imports not provided by firmware: {bad}"
-    obsolete = [nm for mod, nm, kind in imports if nm.startswith((
-        "aster_network_", "aster_http_", "aster_mqtt_", "aster_ws_"))]
-    assert not obsolete, f"obsolete network imports: {obsolete}"
-
+    imports, exports = validate_wasm(b[wo:wo + wl], target)
     n_aster = sum(1 for m, n, k in imports if m == "env" and n.startswith("aster_"))
     n_libc = len(imports) - n_aster
     print(f"OK  {path}")

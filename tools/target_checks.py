@@ -5,10 +5,25 @@ import aster_board
 
 
 def version(value):
-    if not isinstance(value, str) or not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,3}){1,2}", value):
         raise ValueError("invalid ABI version: " + repr(value))
     parts = tuple(map(int, value.split(".")))
+    if max(parts) > 255:
+        raise ValueError("invalid ABI version: " + repr(value))
     return parts + (0,) * (3 - len(parts))
+
+
+def validate_abi(abi, target_abi):
+    """Both package versions and the selected target must match this SDK's ABI family."""
+    if not isinstance(abi, dict):
+        raise ValueError("invalid application ABI")
+    minimum = version(abi.get("min"))
+    built = version(abi.get("target"))
+    device = version(target_abi)
+    sdk = version(aster_board.API["abi"])
+    if not minimum[0] == built[0] == device[0] == sdk[0] or minimum > min(device, built):
+        raise ValueError(f"incompatible application/device ABI: min={abi['min']}, "
+                         f"target={abi['target']}, device={target_abi}, SDK={aster_board.API['abi']}")
 
 
 def validate_supported_boards(boards):
@@ -21,6 +36,12 @@ def validate_supported_boards(boards):
 
 def validate_manifest(manifest, target):
     validate_supported_boards(manifest.get("supported_boards", []))
+    permissions = manifest.get("permissions", [])
+    if (not isinstance(permissions, list)
+            or any(not isinstance(name, str) or name not in aster_board.API["permissions"]
+                   for name in permissions)
+            or len(set(permissions)) != len(permissions)):
+        raise ValueError("invalid or duplicate application permissions")
     requires = manifest.get("requires", [])
     if not isinstance(requires, list) or len(requires) > 8:
         raise ValueError("requires must be a list of up to 8 capability names")
@@ -34,11 +55,7 @@ def validate_manifest(manifest, target):
         raise ValueError("package is not an Aster application")
     if manifest.get("target_id") != target["id"]:
         raise ValueError("package target does not match selected platform")
-    minimum = version(manifest["abi"]["min"])
-    built = version(manifest["abi"]["target"])
-    device = version(target["abi"])
-    if minimum[0] != device[0] or built[0] != device[0] or minimum > device or minimum > built:
-        raise ValueError("incompatible application/device ABI")
+    validate_abi(manifest.get("abi"), target["abi"])
     memory = manifest.get("memory", {})
     initial, maximum, stack = (int(memory.get(k, 0)) for k in ("initial", "max", "stack"))
     # The manifest fields are uint32. The firmware measures the board's free PSRAM.
@@ -56,7 +73,7 @@ def validate_app(app, target):
         raise ValueError("app.id must be a safe package identifier (max 63 characters)")
     validate_manifest({"id": app.id, "product": "aster", "target_id": target["id"],
                        "abi": {"min": app.abi_min, "target": app.abi},
-                       "requires": app.requires,
+                       "requires": app.requires, "permissions": getattr(app, "permissions", []),
                        "memory": {"initial": app.initial_memory, "max": app.max_memory,
                                   "stack": app.stack}}, target)
 
@@ -68,7 +85,7 @@ def validate_device(pong, target, requires=()):
     if fields.get("target") != target["id"]:
         raise ValueError("connected device target does not match selected platform")
     device, required = version(fields.get("abi", "")), version(target["abi"])
-    if device[0] != required[0] or device < required:
+    if not device[0] == required[0] == version(aster_board.API["abi"])[0] or device < required:
         raise ValueError("connected firmware ABI differs from target release")
     if fields.get("sd") != "1":
         raise ValueError("device storage is not mounted")

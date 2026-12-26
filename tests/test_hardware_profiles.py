@@ -40,7 +40,7 @@ class HardwareProfiles(unittest.TestCase):
     def test_hardware_memory_limit_and_runtime_capabilities(self):
         target=aster_board.get_hardware('osptek-p4')
         manifest={'id':'test.app','product':'aster','target_id':'riscv',
-                  'abi':{'min':'4.0.0','target':target['abi']},
+                  'abi':{'min':target['abi'],'target':target['abi']},
                   'memory':{'initial':65536,'max':8388608,'stack':1024}}
         validate_manifest(manifest,target)
         self.assertNotIn('max_linear', target.get('memory', {}))

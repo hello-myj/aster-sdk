@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "riscv",
   "product": "aster",
-  "abi": "4.7.0",
+  "abi": "5.0.0",
   "system": "esp-idf",
   "cpu": "riscv32",
   "aot_target": "riscv32",

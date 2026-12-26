@@ -91,6 +91,10 @@ int memcmp(const void *a, const void *b, size_t n)
 /* ABI guard: exported data symbol checked by the ASTER loader. */
 __attribute__((used)) volatile uint32_t __aster_abi = ASTER_ABI_VERSION;
 
+/* The linker retains this slot only when the memory ceiling leaves no
+ * space for a separate WAMR heap. It is shared by all event callbacks. */
+aster_event_t __aster_event_slot;
+
 __attribute__((weak)) int aster_app_init(void)
 {
 	return ASTER_OK;

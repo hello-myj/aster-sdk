@@ -107,16 +107,16 @@ class PortableReleaseTests(unittest.TestCase):
             root = Path(folder)
             bundle = root / 'contract.zip'
             files = {
-                'contract/api.json': json.dumps({'product': 'aster', 'abi': '4.0.0'}).encode(),
+                'contract/api.json': json.dumps({'product': 'aster', 'abi': '5.0.0'}).encode(),
                 'include/aster/new.h': b'void aster_new(void);',
                 'targets/new-board.json': json.dumps(
-                    {'product': 'aster', 'abi': '4.0.0', 'id': 'new-board'}
+                    {'product': 'aster', 'abi': '5.0.0', 'id': 'new-board'}
                 ).encode(),
             }
             lock = {
                 'schema': 1,
                 'product': 'aster',
-                'abi': '4.0.0',
+                'abi': '5.0.0',
                 'sha256': {n: hashlib.sha256(d).hexdigest() for n, d in files.items()},
             }
 
@@ -131,12 +131,12 @@ class PortableReleaseTests(unittest.TestCase):
             self.assertEqual(
                 (root / 'sdk/include/aster/new.h').read_bytes(), files['include/aster/new.h']
             )
-            lock['abi'] = '5.0.0'
+            lock['abi'] = '6.0.0'
             write_bundle()
             with self.assertRaisesRegex(ValueError, 'ABI differs'):
                 import_contract.import_bundle(bundle, root / 'sdk')
             self.assertEqual(
-                json.loads((root / 'sdk/contract/lock.json').read_text())['abi'], '4.0.0'
+                json.loads((root / 'sdk/contract/lock.json').read_text())['abi'], '5.0.0'
             )
 
     def test_bad_contract_does_not_modify_sdk(self):
@@ -329,7 +329,7 @@ class PortableReleaseTests(unittest.TestCase):
             (out / 'contract').mkdir()
             (out / 'contract/release-family.json').write_text('{}')
 
-        identity = {'abi': '4.7.0', 'build_id': 'a' * 16}
+        identity = {'abi': '5.0.0', 'build_id': 'a' * 16}
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             args = SimpleNamespace(

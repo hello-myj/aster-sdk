@@ -14,12 +14,12 @@ The app declares itself in app.toml:
   id       = "aster.gfxshow"     # reverse-DNS, becomes the install dir name
   name     = "Hello ASTER"
   version  = "1.0.0"
-  abi      = "3.0.0"            # ABI *target* the app was built against
-  abi_min  = "3.0"              # lowest device ABI that can run it. Its MAJOR
+  abi      = "5.0.0"            # ABI *target* the app was built against
+  abi_min  = "5.0"              # lowest device ABI that can run it. Its MAJOR
                                 # must equal the firmware's: services/aster_pkg.c
                                 # rejects anything else at install (ASTER_EABI).
                                 # Both default to this SDK's own ABI, parsed
-                                # from abi/include/aster/system.h.
+                                # from include/aster/system.h.
   aot      = true               # default; LVGL-in-wasm apps must set false
   icon     = "icon.bin"         # optional ASTI launcher tile (packed into .ast)
   category = "tool"             # optional: game / tool / system
@@ -35,7 +35,7 @@ The app declares itself in app.toml:
   initial_memory = 262144       # optional: wasm linear memory bytes
   max_memory     = 524288       # optional
   requires   = ["display"]      # optional: hard capability deps checked at launch
-  permissions = ["fs"]          # optional: enforced since ABI 1.2 (fs/kv/appmgr/sd/wifi/net/cli)
+  permissions = ["pcm"]         # optional: see contract/api.json permissions
   sources = ["src/main.c"]      # optional: defaults to every .c under src/
 """
 from __future__ import annotations
@@ -100,7 +100,7 @@ VALID_CATEGORIES = {"game", "tool", "system"}
 # verifier has to run anywhere). Two values and no "any": an absent key is how
 # a package says "follow the panel" (see ASTER_ORIENT_ANY in aster_pkg.h).
 VALID_ORIENTATIONS = aster_board.ORIENTATIONS
-VALID_PERMS = {"fs", "kv", "appmgr", "sd", "wifi", "net", "cli"}
+VALID_PERMS = frozenset(aster_board.API["permissions"])
 
 
 # ---------- toolchain discovery (env -> repo-bundled -> /opt -> PATH) ----------
@@ -186,7 +186,7 @@ def find_builtins(clang: Path) -> list[Path]:
 # ---------- ABI version ----------
 
 # The ABI this SDK builds against, parsed from the pinned SDK contract
-# (abi/include/aster/system.h -- same header the firmware compiles and
+# (include/aster/system.h -- same header the firmware compiles and
 # verify_ast.py checks), using only the SDK's released copy. Never
 # hard-code it: services/aster_pkg.c requires an app's abi_min *major* to EQUAL
 # the firmware major, so a stale literal here ships packages the device
@@ -198,7 +198,7 @@ _sdk_abi: tuple[str, str] | None = None
 
 
 def sdk_abi() -> tuple[str, str]:
-    """(target, min) e.g. ("3.0.0", "3.0") from ASTER_ABI_{MAJOR,MINOR,PATCH}."""
+    """(target, min) from ASTER_ABI_{MAJOR,MINOR,PATCH}."""
     global _sdk_abi
     if _sdk_abi is not None:
         return _sdk_abi
@@ -241,23 +241,19 @@ class App:
         self.version: str = str(a.get("version", "0.0.0"))
         target, min_abi = sdk_abi()
         self.abi: str = str(a.get("abi", target))
-        # abi_min = lowest runtime that can run this app, defaulting to this
-        # SDK's ABI (major.minor). An app that hard-imports a newer symbol
-        # (e.g. appmgr/*) must bump it so older devices reject at install, not
-        # trap at launch. The install gate compares the *major* for equality,
-        # so a min whose major differs from the target's can never install.
+        # Reject stale projects before compiling any code or touching outputs.
+        from target_checks import validate_abi, validate_supported_boards
         self.abi_min: str = str(a.get("abi_min", min_abi))
-        if self.abi_min.split(".")[0] != self.abi.split(".")[0]:
-            sys.exit(f"error: {toml}: abi_min {self.abi_min!r} major must equal "
-                     f"abi {self.abi!r} major (services/aster_pkg.c compares "
-                     f"them for equality at install)")
+        try:
+            validate_abi({"min": self.abi_min, "target": self.abi}, target)
+        except ValueError as error:
+            sys.exit(f"error: {toml}: {error}")
         self.optimize: str = str(a.get("optimize", "O2"))
         self.stack: int = int(a.get("stack", 16384))
         self.initial_memory: int = int(a.get("initial_memory", 262144))
         self.max_memory: int = int(a.get("max_memory", 0) or 0)
         self.heap: int = int(a.get("heap", 0) or 0)
         self.requires: list[str] = list(a.get("requires", []))
-        from target_checks import validate_supported_boards
         self.supported_boards = a.get("supported_boards", [])
         validate_supported_boards(self.supported_boards)
         self.optional: list[str] = list(a.get("optional", []))
@@ -388,7 +384,7 @@ def build_wasm(app: App, obj_dir: Path, wasm_path: Path) -> None:
     run(cflags + ["-c", "-o", str(crt), str(LIB_DIR / "crt.c")], "cc crt.c", cwd=app.dir)
 
     # ar + whole-archive keeps the weak crt defaults without pulling in the
-    # rest of libc; --allow-undefined lets the aster_* env imports stay imports.
+    # rest of libc. The linker leaves the env domain calls and libc imports unresolved.
     crt_a = obj_dir / "libcrt.a"
     llvm_ar = clang.parent / ("llvm-ar.exe" if os.name == "nt" else "llvm-ar")
     if not llvm_ar.is_file():
@@ -407,6 +403,10 @@ def build_wasm(app: App, obj_dir: Path, wasm_path: Path) -> None:
     ]
     if app.max_memory:
         ldflags.append(f"-Wl,--max-memory={app.max_memory}")
+        if app.max_memory - app.initial_memory <= 65536:
+            # A growable heap can need one alignment page in addition to
+            # the event itself. Reserve a fixed event slot in this case.
+            ldflags.append("-Wl,--export=__aster_event_slot")
     for e in LIFECYCLE_EXPORTS:
         if e == "aster_app_init":
             ldflags.append(f"-Wl,--export={e}")
@@ -557,6 +557,8 @@ def build_app(app: App, do_aot: bool, aot_target: str = "xtensa") -> Path:
     shutil.rmtree(out, ignore_errors=True)
     build_wasm(app, out / "obj", wasm_path)
     opt_wasm(wasm_path)
+    from verify_ast import validate_wasm
+    validate_wasm(wasm_path.read_bytes(), app.target)
     print(f"  wasm: {wasm_path.stat().st_size} bytes")
 
     assets = collect_assets(app)

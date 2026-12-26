@@ -54,7 +54,6 @@ static void setup(uint32_t capacity){
  memset(screen,0,sizeof(screen));memset(guest,0,sizeof(guest));epoch=0;caps=7;active=fail_next=0;ready_bitmap=1;published=queries=draws=cancelled=metrics=0;
  aster_ge_init(&ge,1,W,H,ring,2,arena,sizeof(arena));assert(aster_scene_init(&scene,&ge,nodes,capacity,0,0x1234)==0);
 }
-static inline uint32_t rect(uint32_t parent,aster_box_t b,uint16_t c){uint32_t id;assert(!aster_scene_add(&scene,parent,ASTER_NODE_RECT,&id));assert(!aster_scene_set_box(&scene,id,b));assert(!aster_scene_set_color(&scene,id,c,true));return id;}
 '''
 
 
@@ -92,6 +91,7 @@ class Scene(unittest.TestCase):
     def test_damage_z_clipping_alpha_removal_pool_and_atomic_failure(self):
         self.run_c(
             r'''
+static inline uint32_t rect(uint32_t parent,aster_box_t b,uint16_t c){uint32_t id;assert(!aster_scene_add(&scene,parent,ASTER_NODE_RECT,&id));assert(!aster_scene_set_box(&scene,id,b));assert(!aster_scene_set_color(&scene,id,c,true));return id;}
 int main(void){
  setup(8);uint32_t a=rect(0,(aster_box_t){1,1,5,5},0xf800),b=rect(0,(aster_box_t){3,3,4,4},0x07e0);
  assert(aster_scene_render(&scene)==1&&screen[3*W+3]==0x07e0);
@@ -130,6 +130,18 @@ int main(void){
 }
 '''
         )
+
+    def test_full_square_surface_fits_the_contract(self):
+        self.run_c(r'''
+int main(void){
+ setup(1);
+ ge.w=ge.h=480;
+ assert(aster_scene_init(&scene,&ge,nodes,1,0,0)==0);
+ ge.h=481;
+ assert(aster_scene_init(&scene,&ge,nodes,1,0,0)==ASTER_EINVAL);
+ return 0;
+}
+''')
 
     def test_layout_atomic_overflow_and_scroll_cancels_button_click(self):
         self.run_c(

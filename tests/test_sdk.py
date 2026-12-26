@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import aster_board
 from import_contract import read_bundle
 from target_checks import validate_device, validate_manifest
-from verify_ast import check
+from verify_ast import check, wasm_io_symbols
 
 
 class Compatibility(unittest.TestCase):
@@ -96,9 +97,14 @@ class Compatibility(unittest.TestCase):
 class BuildPipeline(unittest.TestCase):
     def test_build_for_platform_target(self):
         board = "xtensa"
-        subprocess.run([sys.executable, str(ROOT / "tools/build.py"), str(ROOT / "apps/hello"),
-                        "--target", board, "--no-aot"], check=True, capture_output=True, text=True)
-        manifest = check(ROOT / f"dist/{board}/aster.hello.ast", board=board)
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([sys.executable, str(ROOT / "tools/build.py"), str(ROOT / "apps/hello"),
+                            "--target", board, "--no-aot"], check=True, capture_output=True, text=True,
+                           env=dict(os.environ, ASTER_WORKSPACE=directory))
+            manifest = check(Path(directory) / f"dist/{board}/aster.hello.ast", board=board)
+            wasm = Path(directory) / f"build/{board}/aster.hello/app.wasm"
+            imports, _ = wasm_io_symbols(wasm.read_bytes())
+            self.assertEqual(imports, [("env", "aster_sys_call", 0)])
         self.assertEqual(manifest["target_id"], board)
         target = aster_board.get(board)
         self.assertNotIn("max_linear", target.get("memory", {}))
@@ -111,7 +117,6 @@ class BuildPipeline(unittest.TestCase):
                            "memory": {"initial": 4194304, "max": 8388608, "stack": 16384}}, target)
 
     def test_target_is_mandatory(self):
-        import os
         env = dict(os.environ)
         env.pop("ASTER_TARGET", None)
         result = subprocess.run([sys.executable, str(ROOT / "tools/build.py"), str(ROOT / "apps/hello")],

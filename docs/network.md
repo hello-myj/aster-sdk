@@ -1,11 +1,11 @@
 # TCP/UDP
 
-当前 ABI 为 4.7.0。应用调用 `aster_network_get_info`、`aster_network_open`、`aster_network_send`、`aster_network_recv`、`aster_network_status`、`aster_network_cancel`、`aster_network_close`。SDK 把它们转到 `aster_net_*`。
+当前 ABI 为 5.0.0。应用调用 `aster_network_get_info`、`aster_network_open`、`aster_network_send`、`aster_network_recv`、`aster_network_status`、`aster_network_cancel`、`aster_network_close`。SDK 把它们转到 `aster_net_*`，再通过网络域入口 `env.aster_net_call` 调用服务 11。Wi-Fi 管理使用同一入口的服务 13，见[服务域对照表](services.md#六个服务域)。
 
 `app.toml`：
 
 ```toml
-abi_min = "4.0"
+abi_min = "5.0"
 requires = ["network"]
 permissions = ["net"]
 ```

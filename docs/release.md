@@ -1,6 +1,6 @@
 # 发布开发包
 
-`contract/lock.json` 标识源码公开 ABI，`contract/release-family.json` 固定开发包与配套组件。4.7.0 系列配套固件 4.7.0 和 Windows 模拟器 1.2.0。[组件说明](development-kit.md)
+当前 ABI 为 5.0.0。发布时将 `contract/lock.json` 的版本、`contract/api.json` 的 SHA256 与 `contract/release-family.json` 的组件信息逐项核对。配套组件尚未就绪时，按下文构建独立 SDK。[组件说明](development-kit.md) · [应用迁移](services.md)
 
 发布配置位于 `contract/release-family.json`。组件使用固定 Release URL、提交和 SHA256；本地开发包不需要固件源码。
 

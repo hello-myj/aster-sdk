@@ -19,7 +19,8 @@ class CLI(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='aster cli ')
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        # Match the CLI's canonical project path, including Windows drive casing.
+        self.root = Path(self.temp.name).resolve()
 
     def invoke(self, *args):
         with contextlib.redirect_stdout(io.StringIO()):

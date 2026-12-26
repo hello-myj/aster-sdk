@@ -13,6 +13,7 @@ import aster_board
 import aster_send
 import deploy
 import screenshot
+import touch_replay
 from runtime_paths import sdk_root
 from target_checks import validate_device
 from release_identity import version_requested, check_sibling
@@ -135,6 +136,7 @@ def main(argv=None) -> int:
     debug.add_argument("--log", type=Path)
     debug.add_argument("--seconds", type=float)
     debug.add_argument("--read-only", action="store_true", help="do not forward typed shell commands")
+    touch_replay.add_parser(sub)
     shot = sub.add_parser("screenshot", help="capture screen as PNG")
     shot.add_argument("output", type=Path)
     shot.add_argument("--console", default="auto")
@@ -170,6 +172,8 @@ def main(argv=None) -> int:
     if args.command == "debug":
         monitor(console_port(args.console), args.log, args.seconds, not args.read_only)
         return 0
+    if args.command == "touch":
+        return touch_replay.run(args)
     if args.command == "screenshot":
         port = console_port(args.console)
         width, height = screenshot.save_png(port, args.output, args.page)

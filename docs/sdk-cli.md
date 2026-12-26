@@ -1,6 +1,6 @@
 # 统一 SDK 命令（Windows / Linux）
 
-SDK 提供 `aster` 命令。项目只需要 `app.toml`、源代码和素材，不需要项目专用构建脚本。
+SDK 提供 `aster` 命令。项目只需要 `app.toml`、源代码和素材。当前 ABI 为 5.0.0。已有项目请先按[迁移步骤](services.md)更新清单和重编应用，使用便携包前核对[配套组件](development-kit.md)。
 
 ## Linux 安装与环境
 

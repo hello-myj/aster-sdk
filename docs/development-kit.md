@@ -1,8 +1,8 @@
 # 配套组件
 
-下载适合开发电脑的 [SDK 4.7.0](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v4.7.0)。Windows x64 与 Linux x64 包都提供 Xtensa 和 RISC-V AOT 编译器。
+当前 ABI 为 5.0.0，见 [SDK 源码契约](../contract/lock.json)。部署前核对设备固件或模拟器实际支持的 ABI，按照[服务迁移指南](services.md)重编应用。
 
-SDK 4.7.0、[固件 4.7.0](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v4.7.0) 和 [Windows 模拟器 1.2.0](https://github.com/hello-myj/aster-sim/releases/tag/sim-v1.2.0) 使用 ABI 4.7。配套二进制由各自仓库发布，版本、下载地址和 SHA256 固定在 `contract/release-family.json`。
+配套二进制由各自仓库发布，版本、下载地址和 SHA256 固定在 `contract/release-family.json`。核对其中的 `abi` 和 `contract_api_sha256`，确保版本与源码契约一致，摘要与本 SDK 的 `contract/api.json` 一致。若组件尚未匹配，可先用独立 SDK 构建和校验安装包。
 
 `aster firmware list` 列出固件。`aster firmware download` 下载。`aster firmware flash` 校验后烧录。`aster sim` 获取桌面模拟器并传递启动参数。下载缓存位于 Windows LocalAppData/Aster/components 或 Linux ~/.cache/Aster/components。
 

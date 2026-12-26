@@ -27,6 +27,9 @@ successful sync, it reports the configured default of 2026-01-01 00:00:00
 local time with `ASTER_TIME_FLAG_SYNCED` clear. The Unix timestamp remains UTC
 in both states.
 
-`aster_time_now_ms()` remains the monotonic app runtime clock. Use it for
-durations, animation, and deadlines; use `aster_time_get()` for calendar time
-and timestamps that need to match real-world time.
+Use `aster_time_now_ms()` for durations, animation, and deadlines. It calls
+the [system entry point](services.md#六个服务域) `env.aster_sys_call` with core
+service ID 1, operation 2 and five zero arguments after the route. The return
+value holds all 32 bits of the monotonic millisecond count. Compute elapsed
+time with `(uint32_t)(now - previous)` to handle wraparound. For calendar
+timestamps, use `aster_time_get()` through service ID 6 in the same domain.

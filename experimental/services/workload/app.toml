@@ -1,0 +1,11 @@
+[app]
+id = "aster.svc.workload"
+name = "Harbor workload"
+version = "0.1.0"
+supported_boards = ["osptek-p4-st7102"]
+requires = ["display", "touch"]
+sources = ["main.c"]
+initial_memory = 131072
+max_memory = 1048576
+heap = 524288
+stack = 16384

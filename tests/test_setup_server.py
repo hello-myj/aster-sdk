@@ -41,7 +41,7 @@ class SetupServerTests(unittest.TestCase):
         self.package.write_bytes(b'fixture AOT payload')
         manifest = {
             'version': '0.1.8',
-            'abi': {'min': '4.3'},
+            'abi': {'min': '5.1'},
             'requires': ['display', 'touch', 'filesystem', 'http'],
             'memory': {'initial': 1572864},
         }
@@ -72,7 +72,7 @@ class SetupServerTests(unittest.TestCase):
         self.dev = {
             'board': 'osptek-p4-st7102',
             'target': 'riscv',
-            'abi': 0x40300,
+            'abi': 0x50100,
             'width': 480,
             'height': 480,
             'features': (1 << 0) | (1 << 1) | (1 << 11) | (1 << 16),
@@ -105,8 +105,8 @@ class SetupServerTests(unittest.TestCase):
     def test_hardware_abi_and_features_rejected(self):
         for changed, status in [
             ({'target': 'xtensa'}, 409),
-            ({'abi': 0x40200}, 409),
-            ({'abi': 0x50300}, 409),
+            ({'abi': 0x50000}, 409),
+            ({'abi': 0x60100}, 409),
             ({'width': 320}, 409),
             ({'features': 1}, 409),
             ({'board': 'missing-board'}, 404),

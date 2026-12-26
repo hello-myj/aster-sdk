@@ -1,10 +1,10 @@
 # Aster APP SDK 开发手册（AI 可直接使用）
 
-日常开发按 CPU 架构创建工程，例如 `aster init my-app --template hello --id com.example.hello --target riscv`，之后执行 `aster build my-app`。在立创 ESP32-S3 实战派上选 `xtensa`，在鱼鹰光电 P4C5 和 FAKE POD NANO PRO 上选 `riscv`。可通过串口部署，或用 `aster sim --profile osptek-p4 --app 工程目录` 在桌面调试。模拟器执行 WASM，实机执行对应架构的 AOT。串口 `aster deploy` 传输一个已构建的 AST，包内 `assets` 随包安装。商城可额外安装独立资源树；桌面 `aster sim --resources` 可将同一资源树导入虚拟 SD。详见[开发包使用说明](使用说明.md)。
+日常开发按 CPU 架构创建工程，例如 `aster init my-app --template hello --id com.example.hello --target riscv`，之后执行 `aster build my-app`。在立创 ESP32-S3 实战派上选 `xtensa`，在鱼鹰光电 P4C5 和 FAKE POD NANO PRO 上选 `riscv`。可通过串口部署。使用支持 ABI 5.0 的模拟器时，可用 `aster sim --profile osptek-p4 --app 工程目录` 在桌面调试。模拟器执行 WASM，实机执行对应架构的 AOT。串口 `aster deploy` 传输一个已构建的 AST，包内 `assets` 随包安装。商城可额外安装独立资源树；桌面 `aster sim --resources` 可将同一资源树导入虚拟 SD。详见[开发包使用说明](使用说明.md)。
 
-适用版本：SDK ABI **4.7.0**；应用 CPU 目标为 **xtensa**（ESP32-S3）与 **riscv**（ESP32-P4、ESP32-S31，RV32 ILP32F）。P4 和 lckfb 已验证显示、触摸、串口安装及商城下载。源码契约基线见 `contract/lock.json`；已发布的便携包与组件版本见 [配套组件](development-kit.md)。桌面模拟器 1.2.0 可调试声明 ABI 4.7 的通用逻辑，系统播放器后端和蓝牙音频链路由实机验证。应用编译使用 `--target`；设备固件由 `aster firmware` 管理。4.x 不兼容 3.x，旧应用需重新编译。
+适用版本：SDK ABI **5.0.0**。应用 CPU 目标为 **xtensa**（ESP32-S3）与 **riscv**（ESP32-P4、ESP32-S31，RV32 ILP32F）。源码契约见 `contract/lock.json`。运行前检查[配套组件](development-kit.md)是否支持本版 ABI。旧版包必须从源码重新编译。
 
-本文是独立开发所需的完整参考：创建工程、配置、生命周期、绘图、输入、资源、设备接口、构建、部署及排错。本文中的类型和函数签名来自此版本 SDK 的公开契约。阅读本文即可编写 APP；不需要再读取固件代码、SDK 头文件、模板代码或工具实现。编译器会自动使用 SDK 自带的头文件和辅助库。
+SDK 头文件和辅助库提供具名 C 接口，按系统、存储、硬件、图形、媒体和网络六个域选择 WASM 入口。已有工程先读[迁移步骤、服务域和实时 PCM 输出](services.md)，再按本手册检查配置、生命周期、资源和设备能力。
 
 “只读手册”指开发知识的来源；仍需能创建文件、执行构建命令和查看构建/设备日志。命令执行不等于读取工具源码。本文不能替代本机 SDK 安装包、编译器和设备固件。不要将本文用于不同 ABI 的 SDK；升级 SDK 时应同步升级手册。
 
@@ -21,8 +21,9 @@
 - [9. 系统能力与其他接口](#9-系统能力与其他接口)
 - [10. 构建、部署与排错](#10-构建部署与排错)
 - [11. SDK C 辅助库参考](#11-sdk-c-辅助库参考)
-- [12. 完整公开 ABI 参考](#12-完整公开-abi-参考)
-- [16. HTTP/HTTPS](#16-httphttpsabi-39-工作区开发版)
+- [12. 公开 ABI 参考](#12-公开-abi-参考)
+- [服务域路由与实时 PCM](services.md)
+- [16. HTTP/HTTPS](#16-httphttps)
 - [13. Scene、布局与控件（G7）](#13-scene布局与控件g7)
 - [14. 字体与图片质量（G8）](#14-字体与图片质量g8)
 
@@ -33,7 +34,7 @@
 开发顺序：
 
 1. 使用第 2 节命令检查安装，创建工程，或按第 3、4 节直接创建文件。
-2. 编写 `app.toml` 与 `src/*.c`，只使用本文列出的公开接口和 SDK C 辅助库。
+2. 编写 `app.toml` 与 `src/*.c`，使用本文及[服务调用指南](services.md)列出的公开接口和 SDK C 辅助库。
 3. 实现 `aster_app_init` 与 `aster_app_event`；检查初始化错误，正确释放资源。
 4. 根据实际 `app_width/app_height` 布局；处理触摸、按键和字体完成后的重绘。
 5. 执行 `aster build` 和 `aster verify`，根据错误修正到成功。
@@ -45,7 +46,7 @@ APP 是 freestanding **C → WASM/AOT** 模块，不是 Zephyr 工程，没有 `
 
 可交给 AI 的提示词：
 
-> 只读取 Aster APP SDK 开发手册作为开发参考。SDK 位于【绝对路径】，工程创建在【绝对路径】，目标 xtensa，APP ID【ID】。需求是【功能与交互】。按手册创建 app.toml 和 C 代码，执行构建及包验证。不要读取 SDK/固件源码或工具实现，不要修改 SDK 契约；遇到缺少的接口直接说明。真机部署【需要/不需要】。部署时给出串口 `--port`，不要从板号推断端口或屏幕尺寸。
+> 以 Aster APP SDK 开发手册及其链接的服务调用指南作为开发参考。SDK 位于【绝对路径】，工程创建在【绝对路径】，目标 xtensa，APP ID【ID】。需求是【功能与交互】。按手册创建 app.toml 和 C 代码，执行构建及包验证。不要读取 SDK/固件源码或工具实现，不要修改 SDK 契约；遇到缺少的接口直接说明。真机部署【需要/不需要】。部署时给出串口 `--port`，不要从板号推断端口或屏幕尺寸。
 
 ## 2. 安装与命令
 
@@ -128,8 +129,8 @@ my-counter/
 - `name`：显示名称，默认 ID。使用 UTF-8，建议短名称。
 - `description`：可选的 APP 简介，launcher 主页从安装包读取。单行 UTF-8 字符串，最多 127 字节（约 42 个汉字）；建议简短。缺省或空字符串时介绍区域留空。修改后重新构建并安装 `.ast` 包即可更新，无需修改 launcher。旧固件可能忽略此字段。
 - `version`：APP 自身版本字符串，默认 `"0.0.0"`，与 ABI 无关。
-- `abi`：编译目标 ABI，当前填 `"3.13.0"`；省略时使用 SDK 契约版本。
-- `abi_min`：最低固件 ABI，当前新工程填 `"3.13"`。不要为了兼容旧设备而降低它却继续引用新接口。它的主版本必须与 `abi` 相同。只用到某次增量之前的接口时，可以把 `abi_min` 降到该接口引入的版本（例如只用 WebSocket 可填 `"3.12"`）。
+- `abi` 是编译目标 ABI，填 `"5.0.0"`。省略时使用 SDK 契约版本。
+- `abi_min` 是最低固件 ABI，填 `"5.0"`。包和固件的主版本必须一致。旧版 WASM 和 AOT 保留了原来的导入表，修改清单无法实现跨主版本兼容。
 - `aot`：真实设备必须为 `true`，包同时包含 WASM 与目标 CPU 的 AOT；缺少 AOT 编译器会报错。模拟器可使用 `false` / `--no-aot`。设备会拒绝缺少 AOT、CPU 不匹配或 AOT 加载失败的 APP，不会自动回退 WASM。AOT 不是跨 CPU 通用二进制。
 - `optimize`：`"O0"`、`"O1"`、`"O2"`、`"O3"`、`"Os"` 或 `"Oz"`，默认 `"O2"`；设备 APP 推荐 `"Os"`。
 - `orientation`：`"portrait"` 或 `"landscape"`，在初始化前应用。当前设备普通 APP 默认竖屏；需要横屏时明确声明，运行时仍必须查询坐标空间。
@@ -139,7 +140,7 @@ my-counter/
 - `max_memory`：可选，APP 自定的最大线性内存字节。省略时，运行时按实际可分配空间响应增长请求。初始值和最大值按 65536 字节页对齐，最大值不小于初始值。APP 自带的固定内存池不会随线性内存增长，支持增长的分配器可用 WASM `memory.grow`，并处理申请失败。
 - `heap`：可选，运行时 APP 堆预算字节，供运行时分配表面等对象；省略/0 时当前固件使用 262144。它不代表 SDK 提供了标准 `malloc/free` 的开发约定。
 
-已有 APP 保留包及 AOT 中的内存限制。新 RV32 AOT 使用 Aster 的 wamrc 为私有线性内存插入看门狗检查，并需要识别该 AOT 配置的固件。Guest ABI 沿用现有版本。适配此配置的 Windows x64 便携 SDK 随包提供原生 `wamrc.exe`。可以从配套固件的 `modules/wamr/wamr-compiler` 自行构建编译器，并通过 `ASTER_WAMRC` 指定路径。已有 WSL 环境时，也可显式设置 `ASTER_WAMRC_WSL` 为默认发行版内的 Linux 可执行路径。
+新 RV32 AOT 使用 Aster 的 wamrc 为私有线性内存插入看门狗检查，并需要识别该 AOT 配置的固件。适配此配置的 Windows x64 便携 SDK 随包提供原生 `wamrc.exe`。可以从配套固件的 `modules/wamr/wamr-compiler` 自行构建编译器，并通过 `ASTER_WAMRC` 指定路径。已有 WSL 环境时，也可显式设置 `ASTER_WAMRC_WSL` 为默认发行版内的 Linux 可执行路径。
 - `requires`：必需能力字符串数组，固件在启动前核对本机能力。默认空。
 - `supported_boards`：可选的实机板型 ID 数组。缺省或 `[]` 允许所有架构、ABI 和必需能力相符的设备。专用 APP 可填写 `supported_boards = ["fakepod-s31"]`。多块板用同一个数组列出，设备只需匹配其中一个 ID。ID 取自设备串口探测回报的 `board`（例如 `aster probe --target riscv --port COM11`），至多 8 项，每项 1–39 个 ASCII 字母、数字、点、横线或下划线，区分大小写。SDK 不查询板名目录。
 - `optional`：可选能力字符串数组，代码必须检测并降级。默认空。
@@ -149,7 +150,7 @@ my-counter/
 - `icon`：可选，工程内 ASTI 格式图标的相对路径，例如 `"icon.bin"`；不能直接填 PNG。
 - `entry`：可选包元数据。普通 C APP 不设置，生命周期函数仍使用固定名称。
 
-支持 `media-player` 可选系统播放器能力（ABI 4.4，具体接口见文末）。其他支持的能力名称（精确拼写）：`display`、`touch`、`mouse`、`keyboard`、`camera`、`audio-in`、`audio-out`、`wifi`、`bluetooth`、`accelerometer`、`gyroscope`、`filesystem`、`storage.app`、`rtc`、`psram`、`framebuffer`、`network`、`http`、`tls`。通用包的 `target_id` 为 `xtensa` 或 `riscv`。固件启动 APP 前按实际能力检查 `requires`。用 `aster_system_has_feature` 查询可选功能，用 `aster_display_get_info` 获取运行时尺寸。
+能力名称按 `targets/<架构>.json` 的 `capabilities` 填写。常用项包括 `display`、`touch`、`audio-in`、`audio-out`、`audio-stream`、`audio-effects`、`audio-effects-memory`、`media-player`、`network`、`http`、`tls`、`mqtt`、`websocket`、`graphics-accel` 和 `cli`。固件启动时检查 `requires`。运行时用 `aster_system_has_feature` 查询可选能力，用 `aster_display_get_info` 获取尺寸。
 
 支持的权限名称只有：
 
@@ -158,9 +159,13 @@ my-counter/
 - `"sd"`：访问 `/sd` 共享 SD 根目录，文件操作还需 `"fs"`。
 - `"appmgr"`：应用列表、启动其他 APP 和卸载。
 - `"wifi"`：公开 Wi-Fi station 控制接口。
-- `"net"`：TCP/UDP网络通信，不授予Wi-Fi配置权限。
+- `"net"` 允许 TCP/UDP、HTTP、MQTT 和 WebSocket 通信。配置 Wi-Fi 另需 `"wifi"`。
+- `"cli"` 允许调用 APP CLI 支持的命令。
+- `"mic"` 允许一次性录音和连续采集。
+- `"camera"` 允许读取相机帧。
+- `"pcm"` 允许使用实时 PCM 输出。还需检查 `audio-out` 能力和 PCM 服务的可用性。
 
-例如读图片需要 `permissions = ["fs"]`；有文件系统能力不等于有文件权限。显示、触摸、传感器、相机、录音、音量控制通过硬件能力检测，不存在 `"display"`、`"camera"`、`"audio"` 权限。
+例如读图片需要 `permissions = ["fs"]`；有文件系统能力不等于有文件权限。显示、触摸和音量控制按设备能力查询。读取相机帧需要 `camera` 权限，采集麦克风需要 `mic`，实时 PCM 输出需要 `pcm`。这些权限与硬件能力分开检查。
 
 `[sdk]`：`target = "xtensa"`，用于独立工程默认平台。`cpu` 与 `aot_target` 都是这个平台名。
 
@@ -179,8 +184,8 @@ my-counter/
 id = "com.example.counter"
 name = "计数器"
 version = "1.0.0"
-abi = "3.7.0"
-abi_min = "3.7"
+abi = "5.0.0"
+abi_min = "5.0"
 aot = true
 optimize = "Os"
 orientation = "portrait"
@@ -395,8 +400,8 @@ int32_t held = aster_input_keys_state((uint32_t)(uintptr_t)keys, 8);
 
 两种时间：
 
-- `aster_time_now_ms()` 返回 **uint32_t**，当前 APP 启动后经过的单调毫秒数，约 49.7 天回绕。间隔计算用 `(uint32_t)(now - previous)`，不要当 UTC。
-- `aster_time_get(&info, sizeof(info))` 返回 UTC `unix_ms` 与设备本地年月日时分秒，ABI 3.6。`flags & ASTER_TIME_FLAG_SYNCED` 表示已同步；未同步也可能返回默认时间。调用本身不触发网络。
+- `aster_time_now_ms()` 通过系统域直接返回 **uint32_t** 单调毫秒数，约 49.7 天回绕。按无符号数计算间隔 `(uint32_t)(now - previous)`。读取 UTC 时间使用 `aster_time_get`。
+- `aster_time_get(&info, sizeof(info))` 返回 UTC `unix_ms` 与设备本地年月日时分秒。`flags & ASTER_TIME_FLAG_SYNCED` 表示已同步；未同步也可能返回默认时间。调用本身不触发网络。
 
 ```c
 aster_time_info_t now = { .size = sizeof(now), .version = 1 };
@@ -443,11 +448,11 @@ rc = aster_ge_present(&ge);  /* 成功为 0，一次整帧发布并等待传输�
 if (rc < 0) return rc;      /* 不按已发布帧推进动画状态 */
 ```
 
-`aster_ge_begin_frame()` 要在空命令环且无未处理错误时调用。`aster_ge_present()` 会结束事务，编码或批次失败则取消；也可显式调用 `aster_ge_cancel_frame()`。不调用 begin 的旧 APP 保留即时提交语义。旧 Host 通过现有导入探测并返回 ENOTSUP；因此 APP 仍能加载，但必须自行决定是否接受旧路径可能发布半帧的行为，SDK 不自动降级。
+`aster_ge_begin_frame()` 要在空命令环且无未处理错误时调用。`aster_ge_present()` 会结束事务，编码或批次失败则取消；也可显式调用 `aster_ge_cancel_frame()`。未调用 begin 时使用即时提交。若事务不受支持，应用需处理 `ASTER_ENOTSUP` 并自行决定是否接受即时提交可能发布半帧的行为。
 
-事务中只使用 ge/图形命令；不要向 acquire 得到的 Guest 像素指针直接写入，也不要调用 surface_present/flush。普通 Guest 缓冲在成功结束后才更新，失败绘制/取消时不变。Panel canvas 的首批首条必须 CLEAR，首版完整重绘。每个 APP 至多一个活动事务，最多 153600 像素、256 批、8192 条命令、128 KiB 文本 arena 累计、1000 ms 绘制期限；暂存缓存容量最多 300 KiB PSRAM（扩容先分配再释放，短暂峰值最多 600 KiB），会缓存复用，APP 退出或对应表面销毁时释放。帧结束等待现有显示任务完成，首版没有流水线重叠收益。
+事务中只使用 ge/图形命令；不要向 acquire 得到的 Guest 像素指针直接写入，也不要调用 surface_present/flush。普通 Guest 缓冲在成功结束后才更新，失败绘制/取消时不变。Panel canvas 的首批首条必须 CLEAR，首版完整重绘。每个 APP 至多一个活动事务，默认上限 153600 像素，P4C5 可用 480×480 全屏。单事务最多 256 批、8192 条命令、累计 128 KiB 文本 arena，绘制期限 1000 ms。RGB565 暂存按像素数分配，P4C5 全屏需 450 KiB。扩容时新旧缓冲区可能暂时并存，APP 退出或对应表面销毁时释放。帧结束等待现有显示任务完成，首版没有流水线重叠收益。
 
-暂停或销毁会撤销事务，帧 ID 防止撤销后的旧批次按即时路径上屏。失败绘制保持上一张发布画面；LCD 物理传输在 END 期间发生故障时可能已有部分像素到达屏幕，返回错误不能保证光学回滚，也没有声称具备硬件垂直同步页翻转。此协议复用既有导入但新增可协商语义，ABI 3.7 的版本号本身不保证 Host 已实现，需要实际探测；正式发布组合仍待后续更新。
+暂停或销毁会撤销事务，帧 ID 防止撤销后的旧批次按即时路径上屏。失败绘制保持上一张发布画面；LCD 物理传输在 END 期间发生故障时可能已有部分像素到达屏幕，返回错误不能保证光学回滚，也没有声称具备硬件垂直同步页翻转。使用前请实际查询宿主的事务能力。
 
 
 ### 普通表面和 panel-canvas
@@ -568,7 +573,7 @@ python "$ASTER_SDK/tools/icon_convert.py" icon.png -o icon.bin --format rgb565a8
 
 ### 音频
 
-需要声音的 APP 声明 `requires = ["audio-out"]`，可选声音则声明 optional 并用 `aster_system_has_feature(ASTER_FEATURE_AUDIO_OUTPUT)` 检测。加载文件还需 fs 权限。
+需要声音的 APP 声明 `requires = ["audio-out"]`，可选声音则声明 optional 并用 `aster_system_has_feature(ASTER_FEATURE_AUDIO_OUTPUT)` 检测。加载文件还需 fs 权限。实时 PCM 使用 `permissions = ["pcm"]`，查询服务、写入和排空见[示例](services.md)。
 
 先 `aster_audio_get_info` 查询当前设备的 `sample_rate/channels/bits`；不能硬编码音频格式。原生 PCM 为小端有符号 16 位交错采样的参考实现，实际参数以查询为准。
 
@@ -581,7 +586,7 @@ int32_t rc = aster_audio_start_file(music, (uint32_t)strlen(music));
 
 start_file 后台流式播放 WAV/PCM/MP3，**替换当前背景会话**，不是每次调用叠加声音。用 pause/resume/stop 控制；get_state 读取播放状态、进度和时长，version=2。没有通用音频完成事件，按低频 timer/FRAME 读取状态即可。未知时长 `msec_total` 可能为 0。
 
-短音效（ABI 3.4）：effect_load 返回**正句柄**或负错误；上限四个，每个最多 64 KiB 的 PCM16 WAV；4.1 支持单声道/立体声、8–48 kHz 及 RIFF 附加块。先加载音效再启动背景音乐；effect_play 与音乐混音，不替换音乐；重放同句柄重启该音效。退出 effect_unload，不要每次点击重新解码加载。
+短音效的 effect_load 返回**正句柄**或负错误；上限四个，每个最多 64 KiB 的 PCM16 WAV。支持单声道/立体声、8–48 kHz 及 RIFF 附加块。先加载音效再启动背景音乐；effect_play 与音乐混音，不替换音乐；重放同句柄重启该音效。退出 effect_unload，不要每次点击重新解码加载。
 
 ```c
 int32_t cue = aster_audio_effect_load("/assets/audio/click.wav", 23);
@@ -592,11 +597,11 @@ if (cue > 0) aster_audio_effect_unload((uint32_t)cue);
 
 上例路径长度 23，也可以统一用 strlen 防止改文件名后漏改长度。volume 范围 0–100；get_volume 返回该数值或负错误。seek 参数毫秒，MP3 为近似定位。get_lyrics 返回 UTF-8 字节数，不保证 NUL，准备 `capacity-1` 并手动终止。
 
-record 需要 AUDIO_INPUT，填满指定 PCM 缓冲前会阻塞；根据 get_info 计算时长，避免把数秒大录音放在小栈。持续录音使用 ABI 4.6 的采集会话。旧 aster_audio_play/start 已删除，不能使用。
+record 需要 AUDIO_INPUT，填满指定 PCM 缓冲前会阻塞；根据 get_info 计算时长，避免把数秒大录音放在小栈。持续录音使用采集会话。旧 aster_audio_play/start 已删除，不能使用。
 
-### 连续音效（ABI 4.1）
+### 连续音效
 
-[完整调用示例、描述结构与首版边界](continuous-audio.md)。循环由固件音频线程推进，不依赖 FRAME；APP 只提交启动、参数变化与停止。新增导入的应用必须 `abi_min = "4.1"`、requires 包含 `audio-effects`，不能只用运行时 feature 判断规避旧设备缺失导入。最低固件版本仍为 4.0 的旧应用无需改动。
+[连续音效示例与参数说明](continuous-audio.md)。循环由固件音频线程推进。应用声明 `requires = ["audio-out", "audio-effects"]` 后，按需提交启动、参数变化与停止请求。
 
 ### 图片
 
@@ -623,7 +628,7 @@ if (rc == ASTER_OK)
 
 检测 ACCELEROMETER/GYROSCOPE 后，用 `float xyz[3]` 和 `sizeof(xyz)` 调用 accel_read/gyro_read。加速度单位 m/s²（包含重力），陀螺仪 rad/s；拉取模式，没有专用传感器事件。按合适帧率采样并处理 ENODEV/EIO。
 
-### 六轴 IMU（ABI 3.7，推荐）
+### 六轴 IMU
 
 APP 需要 `requires = ["accelerometer", "gyroscope"]`，不需要权限、打开句柄或设备驱动。头文件已由 `<aster_imports.h>` 引入。
 
@@ -688,13 +693,13 @@ SDK 自带 `apps/imucube`：30 FPS 六轴采样、彩色 3D 立方体、重力�
 
 ## 9. 系统能力与其他接口
 
-`aster_system_has_feature(ASTER_FEATURE_...)` 的参数是**特性索引**，例如 DISPLAY=0、WIFI=7，不是 `1u << index`。返回 1 有、0 没有；错误为负时同样不能使用。`aster_system_get_abi_version()` 返回打包 u32：`0x00MMmmPP`，当前 `0x00030C00`。需要额外检查时比较主版本兼容及最低版本，不能强制未来 minor 必须完全相等。
+`aster_system_has_feature(ASTER_FEATURE_...)` 的参数是**特性索引**，例如 DISPLAY=0、WIFI=7，不是 `1u << index`。返回 1 有、0 没有；错误为负时同样不能使用。`aster_system_get_abi_version()` 返回打包 u32：`0x00MMmmPP`，当前 `0x00050000`。需要额外检查时比较主版本兼容及最低版本，不能强制未来 minor 必须完全相等。
 
-`aster_system_get_info()` 查询设备身份，调用方式见文末 ABI 4.3 节。
+`aster_system_get_info()` 查询设备身份，调用方式见[设备身份与延迟安装](#设备身份与延迟安装)。
 
 appmgr 需要 appmgr 权限：count 返回安装数；list 用 `aster_app_info_t` version=2 获取 ID、名称、状态、分类和图标信息。start 是单 APP 的切换，调用方会先 stop/destroy，然后启动目标，不是并行启动后台 APP；拒绝启动自己。uninstall 拒绝删除自己或正在运行/暂停的应用。
 
-当前 ABI 为 4.7.0。TCP/UDP 见第 15 节，HTTP/HTTPS 见第 16 节，MP3 流见第 17 节，MQTT 见第 18 节，WebSocket 见第 19 节。应用继续调用原来的函数名，SDK 转到 `aster_net_*`。网络句柄状态变化通过 `ASTER_EVENT_SYS` / `ASTER_SYS_NET_STATE` 通知，见第 5 节。DNS 在连接或发送时解析。Wi-Fi 仍使用 `wifi` 能力和权限。
+当前 ABI 为 5.0.0。TCP/UDP 见第 15 节，HTTP/HTTPS 见第 16 节，MP3 流见第 17 节，MQTT 见第 18 节，WebSocket 见第 19 节。应用继续调用原来的函数名，SDK 转到 `aster_net_*`。网络句柄状态变化通过 `ASTER_EVENT_SYS` / `ASTER_SYS_NET_STATE` 通知，见第 5 节。DNS 在连接或发送时解析。Wi-Fi 仍使用 `wifi` 能力和权限。
 
 其他不存在的接口：没有公开蓝牙通信、线程创建、异步任务通用框架、桌面式文件选择器、原生输入框/键盘、UI 控件树。需要这些功能时在现有能力内自行实现交互，或提出明确 SDK 扩展需求。
 
@@ -715,7 +720,7 @@ aster verify dist/xtensa/com.example.counter.ast --target xtensa
 
 ### 真机部署
 
-设备应已装与APP最低ABI兼容的 Aster 固件（本版网络APP需3.8）、可用 SD 卡与匹配系统字体。SDK 部署 APP 不等于刷整机固件。
+部署前确认设备支持 ABI 5.0、目标 AOT 配置和应用所需的能力，并备好可用 SD 卡及系统字体。部署应用不会更新整机固件。
 
 自动端口发现：
 
@@ -859,9 +864,9 @@ int32_t aster_text_elide(uint32_t px, const char *src, uint32_t len, int32_t max
 - line 的 out_len 是本行字节数，返回值是应消费的输入字节数（含可跳过的空白/换行），不是行宽。将该行复制到容量足够的 NUL 结尾缓冲再 ge_text，基线按 line_h 前进；确保消费数大于 0 防止无限循环。
 - elide 按 maxw 限宽复制到 dst，加 `...`，成功返回输出字节数，失败负值。dst_max 包含 NUL 空间。
 
-## 12. 完整公开 ABI 参考
+## 12. 公开 ABI 参考
 
-以下是本版本全部 `aster_*` 固件导入的类型、常量与函数签名，按模块列出。它们由 `<aster_imports.h>` 自动包含；无需复制声明到 APP 中，也不要手写 import 属性。代码块是参考摘录，不是独立头文件。
+本节按模块摘录常用 C 类型、常量与函数签名。以 `<aster/aster.h>` 和 [services.h](../include/aster/services.h) 为准。`<aster_imports.h>` 还提供 SDK 辅助接口。不要把这些 C 函数签名写成独立 WASM 导入。六个服务域入口的签名均为 `(iiiiii)i`，路由与入口所属域不符时返回 `ASTER_ENOTSUP`。参见[域与服务 ID 对照表](services.md#六个服务域)。
 
 通用规则：句柄是 u32，0 无效，不可伪造或跨 APP 共享；带 `out` 的函数通常返回状态，句柄从 out 取得。多数状态返回 0 成功、负错误；读取/计数/绘图等接口的非负返回值见前文。字符串长度为 UTF-8 字节数，不含 NUL，常规调用一律传显式长度；不要将 UINT32_MAX 用作普通字符串长度。带结构和 size 的函数传 `sizeof(结构)`，结构初始化 `.size=sizeof(...)`、`.version=1`（audio_state/app_info 使用 version=2）。`void *`/`const char *` 在 WASM 中自然是线性内存指针；只有声明为 u32 offset 的字段/参数才手动转换 `(uint32_t)(uintptr_t)ptr`。
 
@@ -890,6 +895,18 @@ typedef enum {
 	ASTER_ENODEV = -16,
 	ASTER_ESIGN = -17,
 	ASTER_EUNSIGNED = -18,
+	ASTER_ECANCELLED = -19,
+	ASTER_EMSGSIZE = -20,
+	ASTER_EPIPE = -21,
+	ASTER_EDNS = -22,
+	ASTER_ECONNRESET = -23,
+	ASTER_ECONNREFUSED = -24,
+	ASTER_ENETUNREACH = -25,
+	ASTER_EPROTO = -26,
+	ASTER_ETLS = -27,
+	ASTER_ECERT = -28,
+	ASTER_ECLOCK = -29,
+	ASTER_EREDIRECT = -30,
 } aster_error_t;
 ```
 
@@ -942,8 +959,8 @@ typedef enum {
 ### system.h
 
 ```c
-#define ASTER_ABI_MAJOR 3
-#define ASTER_ABI_MINOR 7
+#define ASTER_ABI_MAJOR 5
+#define ASTER_ABI_MINOR 0
 #define ASTER_ABI_PATCH 0
 
 #define ASTER_ABI_VERSION \
@@ -964,6 +981,17 @@ typedef enum {
 #define ASTER_FEATURE_RTC          12u
 #define ASTER_FEATURE_PSRAM        13u
 #define ASTER_FEATURE_FRAMEBUFFER  14u
+#define ASTER_FEATURE_NETWORK      15u
+#define ASTER_FEATURE_HTTP         16u
+#define ASTER_FEATURE_TLS          17u
+#define ASTER_FEATURE_MQTT         19u
+#define ASTER_FEATURE_AUDIO_STREAM 18u
+#define ASTER_FEATURE_WEBSOCKET    20u
+#define ASTER_FEATURE_AUDIO_EFFECTS 21u
+#define ASTER_FEATURE_AUDIO_EFFECTS_MEMORY 22u
+#define ASTER_FEATURE_MEDIA_PLAYER 23u
+#define ASTER_FEATURE_GRAPHICS_ACCEL 24u
+#define ASTER_FEATURE_CLI          25u
 
 #define ASTER_ARCH_XTENSA 1u
 #define ASTER_ARCH_ARM    2u
@@ -1057,7 +1085,7 @@ typedef struct {
 } aster_event_t;
 ```
 
-`ASTER_EVENT_SYS` 且 `u.sys.code == ASTER_SYS_NET_STATE`（ABI 3.13）表示本 APP 的一个网络句柄改变了状态。`u.sys.value` 是句柄，`u.data[2]` 是协议种类（1 TCP、2 UDP、3 HTTP、4 MQTT、5 WS），`u.data[3]` 是该协议的状态号。事件里没有载荷；用对应的 status 接口读取细节。同一句柄只保留最新一次变化，每帧最多投递一条。
+`ASTER_EVENT_SYS` 且 `u.sys.code == ASTER_SYS_NET_STATE`表示本 APP 的一个网络句柄改变了状态。`u.sys.value` 是句柄，`u.data[2]` 是协议种类（1 TCP、2 UDP、3 HTTP、4 MQTT、5 WS），`u.data[3]` 是该协议的状态号。事件里没有载荷；用对应的 status 接口读取细节。同一句柄只保留最新一次变化，每帧最多投递一条。
 
 ### display.h
 
@@ -1580,11 +1608,11 @@ int32_t aster_gfx_bmp_free(uint32_t handle);
 
 ## 13. 手册维护约定
 
-此文件是开发知识的唯一正文；Skill 入口只引用本文。维护者在公开 ABI、模板、CLI、资源或目标限制变化时同步更新本文，用正文完整示例实际构建并验证包。不能只更新版本号或把新能力加入标题而缺少类型、参数、错误和生命周期说明。构建验证不能替代设备运行验证。
+公开 ABI、模板、CLI、资源或目标限制变化时，请同步更新本文和[服务调用指南](services.md)。用正文示例实际构建并验证包，再对相关设备单独验收。
 
 ### 回调期限与故障恢复
 
-配套固件默认限制单次 init/start 为 15 秒、event/pause/resume 为 5 秒、stop/destroy 为 3 秒。计时包含同步 Host 操作；模块加载与 Guest 初始化前字体预热另计。长期工作应分帧或通过定时事件分批执行，避免一次回调等待长录音、网络或大文件处理。期限属于固件策略，可由产品配置调整。
+鱼鹰 P4C5 的 ESP-IDF 固件默认将每次生命周期和事件回调限制在 2000 ms 内，包括同步宿主调用。超时后运行时请求中断执行并跳过后续应用回调。不要依赖退出回调保存关键数据。Zephyr 固件的默认期限按阶段区分，init/start 为 15 秒，event/pause/resume 为 5 秒，stop/destroy 为 3 秒。各产品可调整期限。长期工作应分帧或通过定时事件分批执行。
 
 Trap、初始化拒绝及正常退出由 worker 清理资源，记录错误。普通 SDK Xtensa AOT 的纯计算循环没有可靠的异步中断保证；失控回调超过期限时，新固件通过完整芯片复位恢复主页并记录 APP/阶段。复位会重启服务，不保证尚未关闭/同步的数据保留，也不构成强制终止不可信 APP 的安全隔离保证。
 
@@ -1592,7 +1620,7 @@ Linux/WSL 原生 USB Serial/JTAG 的设备工具关闭 HUPCL，避免关闭串�
 
 ### APP 安装和升级失败处理
 
-使用 `aster deploy PACKAGE --target xtensa --port SERIAL_PORT` 安装/升级。先退出运行中或暂停的 APP、返回主页；新版可恢复升级固件在有活动 APP 时拒绝安装并返回 busy。包格式和公开 ABI 不因此改变，已有 `.ast` 可继续使用。
+使用 `aster deploy PACKAGE --target xtensa --port SERIAL_PORT` 安装/升级。先退出运行中或暂停的 APP、返回主页；新版可恢复升级固件在有活动 APP 时拒绝安装并返回 busy。安装前请先用 `aster verify` 检查新包的 ABI、目标架构和板型限制。
 
 新版固件把新程序及资源写入备用版本槽，逐字节读回校验后才写提交记录，保留当前版本和稳定的 `/data`、`/cache`。APP 仍通过 `/assets` 读取当前版本资源，不需要知道物理槽名；升级无需搬移或重建存档。SD 需要同时容纳当前版本和一个完整新版本；旧布局迁移还保留平铺兼容文件。
 
@@ -1600,7 +1628,7 @@ Linux/WSL 原生 USB Serial/JTAG 的设备工具关闭 HUPCL，避免关闭串�
 
 ### SDK 升级与发布兼容性
 
-此前单串口升级只修改 SDK 主机端设备工具及固件传输入口，当时公开 APP ABI 为 3.7.0、包格式仍为 ASTP、传输版本仍为 ASTERFS 3。已有 APP 工程与已安装 `.ast` 不需要重编。发布 SDK 时同步交付新版设备工具、本文和 `.agents/skills/aster-app-development/SKILL.md`；保留二者目录结构，使 Skill 相对链接可用。Windows 发布 EXE 必须从更新后的工具源码重新生成，不能只复制手册并沿用旧设备 EXE。旧固件继续支持显式双串口参数；串口功能升级不要求手工修改 APP 契约或目标文件。
+升级到 ABI 5.0 时，旧项目和已安装应用均需从源码重编。发布 SDK 时同步交付新版设备工具、本文、[服务调用指南](services.md) 和 `.agents/skills/aster-app-development/SKILL.md`，保留相对目录结构。Windows 发布 EXE 须从更新后的工具源码重新生成。
 
 ## 绘制提交与性能测量
 
@@ -1615,7 +1643,7 @@ Linux/WSL 原生 USB Serial/JTAG 的设备工具关闭 HUPCL，避免关闭串�
 
 这是 APP 侧的轻量保留对象层：矩形、图片、单行文本、裁剪容器，加最小行/列/Grid 布局和按钮/滚动。Host 不保存对象树。所有位置按实际 surface 像素计算，未增加缩放/旋转矩阵、富文本、自动换行、列表虚拟化、滚动惯性或任意形状控件。暂不迁移已有播放器/阅读器。
 
-G7实施时C/WASM imports和ABI版本保持3.7.0；本版网络导入另要求3.8。G7 增加的是现有帧事务的**可选能力**，旧版同 ABI Host 可能没有它们。`aster_scene_init` 会查询事务、裁剪、字体 epoch 三项；缺任何一项返回 `ASTER_ENOTSUP`，应提示升级配套固件或模拟器，不能靠忽略错误继续绘制。此工作区能力不等同于此前已发布的 3.7 SDK 成品。
+`aster_scene_init` 会查询帧事务、裁剪和字体 epoch 三项能力。缺少任何一项时会返回 `ASTER_ENOTSUP`。应用应提示用户更换支持相应能力的固件或模拟器，或切换到备用绘制路径。
 
 Scene 独占一个普通 RGB565 surface 或 PANEL_CANVAS，使用 `acquire()` 实际返回的 `flags`，不支持 SCALE_FIT 标志。普通 surface 恢复旧/新边界的并集，并按绘制顺序重放相交对象；canvas 每次变更都全屏清除重绘。每个成功帧只 END 一次；静态页不 DRAW/END，但每次 render 仍 QUERY 字体状态。微雪物理面板仍可能全屏发送，不保证 FPS 因 Scene 自动提高。
 
@@ -1643,7 +1671,7 @@ static uint8_t arena[384];
 
 ### 13.3 完整调用示例
 
-已有工程可使用 `scene-list` 模板；下面也可直接保存为 `src/main.c`。manifest 使用 ABI/abi_min 3.7，`aot=true`，`requires=["display","touch"]`，建议 `initial_memory=524288`、`max_memory=2097152`、`heap=524288`、`stack=32768`；其他 manifest 格式同第 3 节。
+已有工程可使用 `scene-list` 模板；下面也可直接保存为 `src/main.c`。清单设置 `abi="5.0.0"`、`abi_min="5.0"`，`aot=true`，`requires=["display","touch"]`，建议 `initial_memory=524288`、`max_memory=2097152`、`heap=524288`、`stack=32768`；其他 manifest 格式同第 3 节。
 
 ```c
 #include <aster/aster.h>
@@ -1810,12 +1838,12 @@ python /absolute/path/to/aster-sdk/tools/prepare_image.py transparent.png images
 文字的主机系统字体/光栅器与真机cpfont不同，不能用整页文字零像素差证明一致。检查字号选择、基线/边界和覆盖率混合分别通过；对固定同一A8遮罩可要求混合逐像素一致，不同光栅器的字形外观仍需要实体确认，不以任意放宽容差代替检查。G8具体验收状态见固件随源码的验证记录，不复用上一版本的实体结论。
 
 
-## 15. TCP/UDP 网络通信（自ABI 3.8起）
+## 15. TCP/UDP 网络通信
 
-以下为工作区开发版，未作为Release发布；先前3.7成品不提供这些导入。
+SDK 的 `aster_network_*`、`aster_http_*`、`aster_mqtt_*` 和 `aster_ws_*` 由客户端库转到 `aster_net_*`，通过 `env.aster_net_call` 调用网络通信服务。
 
 
-`app.toml`设置`abi="3.8.0"`、`abi_min="3.8"`、`requires=["network"]`、`permissions=["net"]`。`wifi`权限只用于修改无线连接，不隐式授予网络通信。系统设置先联网，网络接口不会扫描、配网或重连路由器。
+`app.toml`设置`abi="5.0.0"`、`abi_min="5.0"`、`requires=["network"]`、`permissions=["net"]`。`wifi`权限只用于修改无线连接，不隐式授予网络通信。系统设置先联网，网络接口不会扫描、配网或重连路由器。
 
 ```bash
 python tools/aster.py build apps/network-echo --target xtensa
@@ -1855,7 +1883,7 @@ TCP服务私有缓冲每槽4KiB PSRAM，UDP每槽6568字节（Xtensa构建），
 
 ```c
 /* SPDX-License-Identifier: MIT
- * ABI 3.8: bounded asynchronous IPv4 TCP/UDP. Permission: "net";
+ * bounded asynchronous IPv4 TCP/UDP. Permission: "net";
  * requires: "network". Does not grant Wi-Fi configuration or auto-reconnect.
  */
 #ifndef ASTER_NETWORK_H
@@ -1897,7 +1925,7 @@ typedef struct {
  * interface is enabled; ESP carrier can remain set while unassociated.
  * Returns OK with zero flags when no interface exists. size >=sizeof(info).
  */
-ASTER_I("aster_network_get_info") int32_t aster_network_get_info(
+int32_t aster_network_get_info(
     aster_network_info_t *info, uint32_t size);
 
 typedef struct {
@@ -1921,7 +1949,7 @@ typedef struct {
  * UDP open requires host=NULL, host_len=port=timeout_ms=0. No listener API.
  * Cancelled/failed/EOF handles retain their quota until close or APP exit.
  */
-ASTER_I("aster_network_open") int32_t aster_network_open(
+int32_t aster_network_open(
     uint32_t kind, const char *host, uint32_t host_len,
     uint32_t port, uint32_t timeout_ms);
 /* length <=2048, UDP <=1200. TCP: host=NULL, host_len=port=0; returns
@@ -1931,7 +1959,7 @@ ASTER_I("aster_network_open") int32_t aster_network_open(
  * 5s without progress; UDP after 5s total including DNS/queue residence.
  * UDP TX/RX queue depth=2; oversized/full incoming packets drop and count.
  */
-ASTER_I("aster_network_send") int32_t aster_network_send(
+int32_t aster_network_send(
     uint32_t handle, const void *data, uint32_t length,
     const char *host, uint32_t host_len, uint32_t port);
 /* capacity <=2048; zero allowed only for UDP (data may be NULL). packet is
@@ -1942,18 +1970,18 @@ ASTER_I("aster_network_send") int32_t aster_network_send(
  * input precedes EOF/cancel/error. TCP writes after observed EOF fail EPIPE;
  * native Zephyr cannot continue writing after a peer half-close.
  */
-ASTER_I("aster_network_recv") int32_t aster_network_recv(
+int32_t aster_network_recv(
     uint32_t handle, void *data, uint32_t capacity,
     aster_network_packet_t *packet, uint32_t size);
 /* size >=sizeof(status); larger buffers accepted, tail left untouched. */
-ASTER_I("aster_network_status") int32_t aster_network_status(
+int32_t aster_network_status(
     uint32_t handle, aster_network_status_t *status, uint32_t size);
 /* Cancel retains buffered input/status, discards unsent data. Close makes
  * the handle invalid immediately; worker cleanup may briefly retain quota.
  * APP stop/trap/init failure automatically closes the entire session.
  */
-ASTER_I("aster_network_cancel") int32_t aster_network_cancel(uint32_t handle);
-ASTER_I("aster_network_close") int32_t aster_network_close(uint32_t handle);
+int32_t aster_network_cancel(uint32_t handle);
+int32_t aster_network_close(uint32_t handle);
 #endif
 ```
 
@@ -1967,8 +1995,8 @@ id = "aster.network.echo"
 name = "Network Echo"
 description = "校验 TCP 和 UDP 的实际收发内容。"
 version = "1.0.0"
-abi = "3.8.0"
-abi_min = "3.8"
+abi = "5.0.0"
+abi_min = "5.0"
 aot = true
 stack = 16384
 initial_memory = 262144
@@ -2115,13 +2143,13 @@ void aster_app_resume(void) { started=aster_time_now_ms(); }
 ```
 
 
-## 16. HTTP/HTTPS（ABI 3.9 工作区开发版）
+## 16. HTTP/HTTPS
 
 权限为`net`，能力`http`，HTTPS另需`tls`；文件下载另需`fs`权限。请求/响应所有长度均为字节，不含NUL。全部调用非阻塞，EAGAIN在后续事件重试。完整公开声明如下（头文件由SDK自动提供）：
 
 ```c
 /* SPDX-License-Identifier: MIT
- * ABI 3.9: bounded asynchronous HTTP/1.1. Permission "net"; requires
+ * bounded asynchronous HTTP/1.1. Permission "net"; requires
  * "http", and "tls" for HTTPS. No Wi-Fi configuration permission implied.
  */
 #ifndef ASTER_HTTP_H
@@ -2170,24 +2198,24 @@ typedef struct {
  * Two slots shared with TCP/UDP/CLI, one TLS slot. Terminal handles retain
  * quota until close/APP exit. Requests do not automatically reconnect/retry.
  */
-ASTER_I("aster_http_request") int32_t aster_http_request(
+int32_t aster_http_request(
     uint32_t method, const char *url, uint32_t url_length,
     const char *headers, uint32_t headers_length, const void *body,
     uint32_t body_length, uint32_t timeout_ms, uint32_t body_limit);
 /* Nonblocking calls may return EAGAIN; retry on a later event/timer.
  * Output size >=sizeof(status), tail untouched, unaligned output allowed. */
-ASTER_I("aster_http_status") int32_t aster_http_status(
+int32_t aster_http_status(
     uint32_t handle, aster_http_status_t *status, uint32_t size);
 /* capacity 1..2048. Buffered bytes precede error/cancel; 0 means successful
  * EOF only. Partial reads allowed. No data is consumed on invalid output. */
-ASTER_I("aster_http_read") int32_t aster_http_read(
+int32_t aster_http_read(
     uint32_t handle, void *data, uint32_t capacity);
 /* Case-insensitive ASCII token name; index selects duplicate field. Values
  * are ASCII, no NUL added. Returns byte count, ENOENT, EAGAIN or EMSGSIZE.
  * required is mandatory (4 bytes), receives field length on success/EMSGSIZE;
  * it must not overlap output. capacity 0..2048; NULL only when capacity=0.
  * Headers are available after FLAG_HEADERS; trailers update as received. */
-ASTER_I("aster_http_header") int32_t aster_http_header(
+int32_t aster_http_header(
     uint32_t handle, const char *name, uint32_t name_length, uint32_t index,
     char *output, uint32_t capacity, uint32_t *required);
 /* Cancel keeps buffered data/status; close immediately invalidates the
@@ -2198,20 +2226,20 @@ ASTER_I("aster_http_header") int32_t aster_http_header(
  * Root set is device/admin-owned (default ISRG Root X1), no skip-verify API.
  * No HTTP2, decompression, cookie jar, persistent connections or listeners.
  */
-ASTER_I("aster_http_cancel") int32_t aster_http_cancel(uint32_t handle);
-ASTER_I("aster_http_close") int32_t aster_http_close(uint32_t handle);
+int32_t aster_http_cancel(uint32_t handle);
+int32_t aster_http_close(uint32_t handle);
 #endif
 ```
 
 错误码新增EPROTO=-26、ETLS=-27、ECERT=-28、ECLOCK=-29、EREDIRECT=-30。其余沿用第15节网络错误。JSON示例`apps/http-fetch`及下载示例`apps/http-download`可直接构建；每FRAME最多读取512B，检查HTTP码、EOF与内容，关闭请求释放名额。下载路径是APP沙箱`/data/download.bin`，普通失败/退出会删除部分文件；突然断电不保证文件事务性。
 
-开发用HTTP服务和模拟器命令、默认根证书范围及实机验证边界见[HTTP开发说明](http.md)。N2已完成本阶段双板APP验收，当前仍为工作区开发版，未发布Release；N4长时复合压力另行实施。
+开发用HTTP服务和模拟器命令、默认根证书范围及实机验证边界见[HTTP开发说明](http.md)。
 
-## 17. MP3 网络流输入（ABI 3.10 工作区开发版）
+## 17. MP3 网络流输入
 
 `aster_audio_stream_*` 接受分段 MP3，收到足够数据即按 MP3 原采样率输出到立体声 I²S（8–48 kHz 标准 MP3 采样率），不需要文件、整首下载或整首内存副本。现有文件播放接口保持不变。网络读取由 APP 自己推进，固件音频线程不执行 HTTP。
 
-工程设置：`abi="3.10.0"`、`abi_min="3.10"`、`requires=["audio-out","audio-stream"]`。HTTP 来源另需 `http`、HTTPS 另需 `tls`，权限 `net`；仅向音频流写字节不需要 `fs` 或 `net` 权限。
+工程设置：`abi="5.0.0"`、`abi_min="5.0"`、`requires=["audio-out","audio-stream"]`。HTTP 来源另需 `http`、HTTPS 另需 `tls`，权限 `net`；仅向音频流写字节不需要 `fs` 或 `net` 权限。
 
 ```c
 int32_t aster_audio_stream_open(uint32_t codec); // ASTER_AUDIO_STREAM_MP3
@@ -2240,17 +2268,17 @@ HTTP read 返回 0 后调用 finish，等状态 DONE，再 close；HTTP 失败�
 
 完整事件驱动代码见 `apps/online-music/src/main.c`，包含部分写入、取消、切歌、HTTP/音频句柄回收和有界 JSON 解析。当前模拟器未提供流式音频能力，不应宣告 `audio-stream`；此示例需匹配的实机固件。
 
-MP3音质优化固件按源采样率输出（8–48kHz），原生PCM/录音/音效仍以audio_get_info返回的格式为准，不需要更换ABI或重编APP。
+MP3 按源采样率输出（8–48 kHz）。录音格式以 `aster_audio_get_info()` 返回的值为准。提交原始采样数据请用[实时 PCM 服务](services.md)并指定输入格式。
 
-## 18. MQTT/MQTTS（ABI 3.11 工作区开发版）
+## 18. MQTT/MQTTS
 
-工程设置 `abi="3.11.0"`、`abi_min="3.11"`、`requires=["mqtt","network"]`、`permissions=["net"]`；MQTTS 另需 `tls` 能力。模拟器需 `--network`，使用系统真实时间，不支持确定性 replay 中的真实网络。该接口仍独立于 TCP/UDP/HTTP；后续网络统一接口迁移将单独进行。
+工程设置 `abi="5.0.0"`、`abi_min="5.0"`、`requires=["mqtt","network"]`、`permissions=["net"]`；MQTTS 另需 `tls` 能力。模拟器需 `--network`，使用系统真实时间，不支持确定性 replay 中的真实网络。底层通过 SDK 的 `aster_net_*` 调用统一网络服务。
 
 公开类型、常量和签名如下，所有返回值采用第 15 节稳定错误域，禁止使用平台 errno：
 
 ```c
 /* SPDX-License-Identifier: MIT
- * ABI 3.11: bounded asynchronous MQTT 3.1.1. Permission "net", feature
+ * bounded asynchronous MQTT 3.1.1. Permission "net", feature
  * "mqtt"; TLS connections additionally require "tls". No Wi-Fi setup API.
  */
 #ifndef ASTER_MQTT_H
@@ -2299,21 +2327,21 @@ typedef struct {
  * one verified TLS slot. No caller CA/skip-verify; synchronized clock required.
  * Every call is nonblocking and may return EAGAIN; retry on a later timer.
  */
-ASTER_I("aster_mqtt_connect") int32_t aster_mqtt_connect(
+int32_t aster_mqtt_connect(
     const aster_mqtt_options_t *options, uint32_t size);
-ASTER_I("aster_mqtt_status") int32_t aster_mqtt_status(
+int32_t aster_mqtt_status(
     uint32_t handle, aster_mqtt_status_t *status, uint32_t size);
 /* Publish/sub/unsub return a positive operation sequence, not delivery proof.
  * At most 2 queued operations, 4 filters, 2 received messages per client.
  * Topic names reject wildcards; filters permit full-level + and terminal #.
  * publish data=NULL only with length=0; retain 0/1; UTF-8 topic <=128 bytes.
  */
-ASTER_I("aster_mqtt_publish") int32_t aster_mqtt_publish(uint32_t handle,
+int32_t aster_mqtt_publish(uint32_t handle,
     const char *topic, uint32_t topic_length, const void *data, uint32_t length,
     uint32_t qos, uint32_t retain);
-ASTER_I("aster_mqtt_subscribe") int32_t aster_mqtt_subscribe(uint32_t handle,
+int32_t aster_mqtt_subscribe(uint32_t handle,
     const char *filter, uint32_t length, uint32_t qos);
-ASTER_I("aster_mqtt_unsubscribe") int32_t aster_mqtt_unsubscribe(
+int32_t aster_mqtt_unsubscribe(
     uint32_t handle, const char *filter, uint32_t length);
 /* operation: OK writes stable completion error (inspect it); EAGAIN pending;
  * ENOENT unknown/evicted (last 4 completions). QoS0 means queued to transport;
@@ -2321,9 +2349,9 @@ ASTER_I("aster_mqtt_unsubscribe") int32_t aster_mqtt_unsubscribe(
  * recv: OK copies one whole message including empty payload; EAGAIN empty.
  * Invalid output never consumes data. Unaligned output allowed; tail untouched.
  */
-ASTER_I("aster_mqtt_operation") int32_t aster_mqtt_operation(
+int32_t aster_mqtt_operation(
     uint32_t handle, uint32_t sequence, int32_t *error);
-ASTER_I("aster_mqtt_recv") int32_t aster_mqtt_recv(
+int32_t aster_mqtt_recv(
     uint32_t handle, aster_mqtt_message_t *message, uint32_t size);
 /* Reconnect backoff 1..30s restores confirmed subscriptions only. Pending ops
  * fail on loss; no offline/retry publish queue. Duplicates carry DUP; consumers
@@ -2332,8 +2360,8 @@ ASTER_I("aster_mqtt_recv") int32_t aster_mqtt_recv(
  * bounded DISCONNECT (unavailable links may still trigger Will). Terminal
  * handles retain quota until close/APP exit. Stop/trap/init failure closes all.
  */
-ASTER_I("aster_mqtt_cancel") int32_t aster_mqtt_cancel(uint32_t handle);
-ASTER_I("aster_mqtt_close") int32_t aster_mqtt_close(uint32_t handle);
+int32_t aster_mqtt_cancel(uint32_t handle);
+int32_t aster_mqtt_close(uint32_t handle);
 #endif
 
 ```
@@ -2349,15 +2377,15 @@ ASTER_I("aster_mqtt_close") int32_t aster_mqtt_close(uint32_t handle);
 
 完整工程见 SDK 自带 `apps/mqtt-echo`。默认 broker 为模拟器本机 127.0.0.1:1883；实机改成设备能访问的 LAN 地址。每台设备使用唯一 client_id；不要在公开源码写生产密码。MQTTS 使用管理员根证书及已同步时钟，APP 无关闭校验的选项。
 
-## 19. WebSocket/WSS（ABI 3.12 工作区开发版）
+## 19. WebSocket/WSS
 
-工程设置 `abi="3.12.0"`、`abi_min="3.12"`、`requires=["websocket","network"]`、`permissions=["net"]`；WSS 另需 `tls` 能力。模拟器需 `--network`，使用系统真实时间，不支持确定性 replay 中的真实网络。该接口独立于 TCP/UDP/HTTP/MQTT；后续网络统一接口迁移（N6）将单独进行。
+工程设置 `abi="5.0.0"`、`abi_min="5.0"`、`requires=["websocket","network"]`、`permissions=["net"]`；WSS 另需 `tls` 能力。模拟器需 `--network`，使用系统真实时间，不支持确定性 replay 中的真实网络。底层通过 SDK 的 `aster_net_*` 调用统一网络服务。
 
 公开类型、常量和签名如下，所有返回值采用第 15 节稳定错误域，禁止使用平台 errno：
 
 ```c
 /* SPDX-License-Identifier: MIT
- * ABI 3.12: bounded asynchronous RFC 6455 WebSocket/WSS client.
+ * bounded asynchronous RFC 6455 WebSocket/WSS client.
  * Permission "net"; feature "websocket"; wss:// additionally requires the
  * "tls" feature and the device trust store. No raw frame or listener API.
  */
@@ -2408,17 +2436,17 @@ typedef struct {
  * and wss:// uses the single shared verified-TLS slot and the device/admin
  * trust store (no caller CA, no skip-verify, synchronized clock required).
  */
-ASTER_I("aster_ws_connect") int32_t aster_ws_connect(
+int32_t aster_ws_connect(
     const char *url, uint32_t url_length, uint32_t timeout_ms);
 /* status/recv: output size must be >= sizeof(struct), tail untouched,
  * unaligned output allowed. EAGAIN on lock contention only. */
-ASTER_I("aster_ws_status") int32_t aster_ws_status(
+int32_t aster_ws_status(
     uint32_t handle, aster_ws_status_t *status, uint32_t size);
 /* send: opcode TEXT/BINARY; text must be valid UTF-8. length 0..4096; data
  * NULL only with length 0. Accepted into one bounded outgoing slot: OK is
  * queue admission, never peer acknowledgement; EAGAIN while a previous
  * message is still flushing (safe to retry; never blind-resend on error). */
-ASTER_I("aster_ws_send") int32_t aster_ws_send(
+int32_t aster_ws_send(
     uint32_t handle, uint32_t opcode, const void *data, uint32_t length);
 /* recv: delivers one whole message with boundary and opcode. Server
  * fragmentation (total <=4096) and interleaved control frames are handled
@@ -2427,7 +2455,7 @@ ASTER_I("aster_ws_send") int32_t aster_ws_send(
  * means none waiting, EPIPE means closed with the buffer drained. Failed or
  * cancelled handles return their stable terminal error instead, then keep
  * quota until close or APP exit. Invalid output never consumes a message. */
-ASTER_I("aster_ws_recv") int32_t aster_ws_recv(
+int32_t aster_ws_recv(
     uint32_t handle, aster_ws_message_t *message, uint32_t size);
 /* cancel keeps the handle and a terminal state (CANCELLED) until close;
  * close immediately invalidates the handle, attempting a bounded close
@@ -2438,8 +2466,8 @@ ASTER_I("aster_ws_recv") int32_t aster_ws_recv(
  * APP stop, init failure and traps close the session and release resources;
  * handles belong to one APP session and are never accepted across sessions.
  */
-ASTER_I("aster_ws_cancel") int32_t aster_ws_cancel(uint32_t handle);
-ASTER_I("aster_ws_close") int32_t aster_ws_close(uint32_t handle);
+int32_t aster_ws_cancel(uint32_t handle);
+int32_t aster_ws_close(uint32_t handle);
 #endif
 ```
 
@@ -2454,18 +2482,18 @@ ASTER_I("aster_ws_close") int32_t aster_ws_close(uint32_t handle);
 
 配额与边界：全设备只有一个 WebSocket 客户端（与诊断 CLI 共用），占用时 connect 返回明确错误而不是排队；它的 TCP 连接与 HTTP/MQTT/TCP-UDP/CLI 共用两个全局传输名额，WSS 与 HTTPS/MQTTS 共用一个已验证 TLS 名额。单条消息最大 4096 字节；不能依据远端声明的长度分配缓存，超限在帧头阶段拒绝。证书由设备管理员信任源校验，APP 无跳过校验选项；WSS 需要已同步的时钟。
 
-完整工程见 `apps/ws-echo`。模拟器默认连 `127.0.0.1:17880`。真机把 URL 改成设备能访问的地址。当前 ABI 为 4.7.0。
+完整工程见 `apps/ws-echo`。模拟器默认连 `127.0.0.1:17880`。真机把 URL 改成设备能访问的地址。当前 ABI 为 5.0.0。
 
 
-## ABI 4.2 内存音效加载（本地源码候选）
+## 内存音效加载
 
-新增 `audio-effects-memory` 能力（feature 22）及 `aster_audio_effect_load_memory(const void *wav, uint32_t wav_bytes)`，签名 `(ii)i`。APP必须声明ABI/min 4.2和该requires能力，旧ABI4.1 APP接口及结构不变。接受完整RIFF PCM16 WAV，容器12..69632B、data最多65536B，mono/stereo 8..48kHz；与文件加载共享四句柄。未知/重复fmt/data、截断、越界和不对齐PCM长度均按现有WAV规则拒绝。
+加载内存中的 WAV 需要 `audio-effects-memory` 能力（feature 22）。在 `requires` 中声明该能力，再调用 `aster_audio_effect_load_memory(const void *wav, uint32_t wav_bytes)`。函数接受完整RIFF PCM16 WAV，容器12..69632B、data最多65536B，mono/stereo 8..48kHz；与文件加载共享四句柄。未知/重复fmt/data、截断、越界和不对齐PCM长度均按现有WAV规则拒绝。
 
 Host在调用返回前将PCM复制到自身拥有的有界缓冲，Guest随后可释放/改写输入；不会保留Guest指针。此函数需要audio-out及能力支持，不需要fs权限，也不访问SD。返回正句柄或稳定ASTER错误，后续play_ex/set_params/stop/unload语义与原接口相同。容器无效、内存范围非法、超过容器上限返回EINVAL；四句柄满或分配失败返回ENOMEM；平台无音频时返回ENODEV。模拟器实现相同有界复制与WAV解析。
 
-此为本地源码候选ABI扩展，尚未发布为官方SDK版本。新APP不能在旧4.1 Host加载，旧APP可继续使用4.2 Host。
+需要连续提交原始音频时，使用[实时 PCM 输出](services.md)，无需封装成 WAV。
 
-## ABI 4.3 设备身份与延迟安装（工作区开发版）
+## 设备身份与延迟安装
 
 新增 `aster_system_get_info(aster_system_info_t *info, uint32_t size)`，查询真实平台、开发板 ID、SoC、CPU、内存容量、ABI 和能力位。调用前将结构清零，设置 `info.size = sizeof(info)`、`info.version = 1`，第二参数同样传 `sizeof(info)`。当前结构为 128 字节，返回 0 成功。屏幕尺寸另通过 surface 查询；内存字段为容量，不是当前空闲堆。
 
@@ -2482,12 +2510,12 @@ int32_t result = aster_system_get_info(&info, sizeof(info));
 
 安装器检查 ABI、AOT 和签名。普通 APP 不能通过此接口替换自己或商城。支持商城自更新的固件允许 `aster.store` 从私有暂存目录的 `store-update.ast` 提交本商城的更高版本。程序和资源写入非活动版本，完整成功后切换。失败保留原版本和用户 `/data`。最多 4096 个外部资源文件、总计 1 GiB，资源路径与目录深度受限。下载取消、暂存清理和网络来源信任由商城负责。
 
-ABI 4.3 为增量扩展，旧 4.x 应用仍可加载；导入这些新函数的应用应声明最低 ABI 4.3，不能安装到旧 Host。模拟器当前仅在同一会话内保留安装目录；实机将安装结果持久化到 SD 卡。
+安装目标包也必须符合宿主的 ABI。实机将安装结果持久化到 SD 卡。
 
 
-## ABI 4.4 可选系统播放器
+## 可选系统播放器
 
-能力 `media-player`（feature 23）。APP 设置 `abi="4.4.0"`、`abi_min="4.4"`，需要时声明 `requires=["media-player"]`；只导入新函数就需要 4.4 Host，不能靠 feature 判断在旧固件解析导入。已有 4.3 APP 保持兼容。没有注册适配的 Host 查询返回 ENOTSUP。
+依赖系统播放器时，在 `requires` 中声明 `media-player`（feature 23）。可降级时先调用 `aster_system_has_feature(ASTER_FEATURE_MEDIA_PLAYER)`。缺少对应播放器后端时查询返回 `ASTER_ENOTSUP`。
 
 播放器是系统持有的单会话，返回桌面后继续播放；APP stop/destroy 只释放自己的界面/目录句柄，不自动停止音乐。首次调用 info 前清零并设置 size/version=1，control 也使用完整的 request 结构。两个接口成功返回 0，错误返回稳定 ASTER 错误。结构定义如下：
 
@@ -2496,7 +2524,7 @@ ABI 4.3 为增量扩展，旧 4.x 应用仍可加载；导入这些新函数的�
 #ifndef ASTER_PLAYER_H
 #define ASTER_PLAYER_H
 #include "system.h"
-/* ABI 4.4: optional, system-owned media session; survives APP exit. */
+/* optional, system-owned media session; survives APP exit. */
 #define ASTER_PLAYER_CAP_WAV 1u
 #define ASTER_PLAYER_CAP_FLAC 2u
 #define ASTER_PLAYER_CAP_BT_SINK 4u
@@ -2532,13 +2560,13 @@ typedef struct {
  uint32_t size,version,command,value;
  char path[256]; /* PLAY_FILE: absolute APP sandbox path, NUL terminated. */
 } aster_player_request_t;
-ASTER_I("aster_player_get_info") int32_t aster_player_get_info(aster_player_info_t *info,uint32_t size);
-ASTER_I("aster_player_control") int32_t aster_player_control(const aster_player_request_t *request,uint32_t size);
+int32_t aster_player_get_info(aster_player_info_t *info,uint32_t size);
+int32_t aster_player_control(const aster_player_request_t *request,uint32_t size);
 #endif
 
 ```
 
-PLAY_FILE 的 path 是 NUL 结尾的 APP 沙箱绝对路径（最长 255 字节），例如 `/music/a.flac` 或 `/assets/audio/demo.flac`；需要 fs，`/sd` 还需 sd，映射后才交给服务。调用只提交工作，后续 info 反映 OPENING/PLAYING/ERROR。value 在 SEEK 表示毫秒（4.5 PLAY_FILE 可选输出端点）；其他命令置 0，path 置空。info 中 path 仅用于显示当前文件名，不应当作可重新提交的 APP 沙箱路径；APP 应保存自己选择的路径。
+PLAY_FILE 的 path 是 NUL 结尾的 APP 沙箱绝对路径（最长 255 字节），例如 `/music/a.flac` 或 `/assets/audio/demo.flac`；需要 fs，`/sd` 还需 sd，映射后才交给服务。调用只提交工作，后续 info 反映 OPENING/PLAYING/ERROR。value 在 SEEK 表示毫秒（PLAY_FILE 可选输出端点）；其他命令置 0，path 置空。info 中 path 仅用于显示当前文件名，不应当作可重新提交的 APP 沙箱路径；APP 应保存自己选择的路径。
 
 `capabilities` 标识当前后端支持的本地播放与蓝牙功能。鱼鹰 P4C5 和 FAKE POD NANO PRO 的系统播放器支持本地 MP3、WAV 和 FLAC。鱼鹰支持 32、44.1 和 48 kHz 输入，FAKE POD 支持的采样率和位深取决于解码器与输出端点。不支持的文件会在异步状态中报错。FAKE POD 蓝牙接收使用 SBC，解码后为 16 位 PCM，蓝牙模式下 `position_ms` 和 `duration_ms` 为 0，表示进度未知。
 
@@ -2556,13 +2584,13 @@ if(rc==0 && (info.capabilities&ASTER_PLAYER_CAP_BT_SINK))
 桌面模拟器和立创 ESP32-S3 实战派未提供系统播放器服务，直接调用会返回 `ASTER_ENOTSUP`。通过 `ASTER_PLAYER_CAP_BT_SOURCE` 判断设备能否向蓝牙音箱发送音频。
 
 
-## ABI 4.5 蓝牙音频输出
+## 蓝牙音频输出
 
-新增 `aster_player_bt_list()` 导入，使用它的 APP 最低 ABI 为 4.5。`ASTER_PLAYER_CAP_BT_SOURCE=16` 表示适配了蓝牙音箱/耳机输出；无对应后端返回 ENOTSUP。已发布的 4.x APP 接口和数据结构不变。
+使用 `aster_player_bt_list()` 查询设备列表。`ASTER_PLAYER_CAP_BT_SOURCE=16` 表示播放器支持向蓝牙音箱或耳机输出。缺少对应后端时返回 `ASTER_ENOTSUP`。
 
 控制命令：SOURCE_ON=10 开启发送模式，BT_SCAN=11 搜索，BT_CONNECT=12 连接，BT_DISCONNECT=13 断开；使用现有 request 接口，BT_CONNECT 的 path 填完整蓝牙地址，其他命令 path 留空、value=0。BT_OFF 结束发送或接收模式；切换模式要先停止原源并等待完成。接收/发送互斥，搜索最多保存 8 个音频设备，使用快照中的地址连接，不用会变动的行号。
 
-PLAY_FILE 的 value 从本版起可选 0/1=有线、2=蓝牙输出；文件 path 仍经过原权限和沙箱检查。蓝牙需先连接且完成 SBC 协商。服务在音频线程将文件源 PCM 转为当前内置 SBC 发送器支持的 44.1 kHz 双声道 16 位：不同采样率使用 32-tap、64 相位窗化 sinc 低通滤波器，等采样率仅做位深转换。系统音量为软件衰减。该路径经 SBC 编码为有损音频，不表示有线原位深路径或无损蓝牙。
+PLAY_FILE 的 value 可选 0/1=有线、2=蓝牙输出；文件 path 仍经过原权限和沙箱检查。蓝牙需先连接且完成 SBC 协商。服务在音频线程将文件源 PCM 转为当前内置 SBC 发送器支持的 44.1 kHz 双声道 16 位：不同采样率使用 32-tap、64 相位窗化 sinc 低通滤波器，等采样率仅做位深转换。系统音量为软件衰减。该路径经 SBC 编码为有损音频，不表示有线原位深路径或无损蓝牙。
 
 支持 `ASTER_PLAYER_CAP_SYSTEM_OUTPUT` 的固件还接受 `ASTER_PLAYER_OUTPUT_SYSTEM`（3）。此模式跟随系统选择的输出，播放途中连接蓝牙音箱会从当前进度继续，暂停时连接则在恢复播放时切换。显式指定 1 或 2 时输出固定。应用可检测能力位，在旧固件上沿用原来的输出选择。
 
@@ -2577,7 +2605,7 @@ PLAY_FILE 的 value 从本版起可选 0/1=有线、2=蓝牙输出；文件 path
 #define ASTER_PLAYER_BT_DISCONNECT 13u
 #define ASTER_PLAYER_OUTPUT_WIRED 1u
 #define ASTER_PLAYER_OUTPUT_BLUETOOTH 2u
-/* ABI 4.5: bounded Classic audio-device discovery snapshot. Connect uses the
+/* bounded Classic audio-device discovery snapshot. Connect uses the
  * displayed address in request.path, never a possibly stale list index. */
 #define ASTER_PLAYER_BT_DEVICES_MAX 8u
 #define ASTER_PLAYER_BT_IDLE 0u
@@ -2597,7 +2625,7 @@ typedef struct {
  uint32_t output_rate,queued_bytes;
  aster_player_bt_device_t devices[ASTER_PLAYER_BT_DEVICES_MAX];
 } aster_player_bt_list_t;
-ASTER_I("aster_player_bt_list") int32_t aster_player_bt_list(aster_player_bt_list_t *list,uint32_t size);
+int32_t aster_player_bt_list(aster_player_bt_list_t *list,uint32_t size);
 ```
 
 查询示例：
@@ -2622,7 +2650,7 @@ if(rc==0){
 
 `--hardware` 兼容已有脚本使用的板名简称。`aster build --hardware fakepod-s31` 会选择 `riscv`，结果写入 `dist/riscv/fakepod-s31/应用ID.ast`。新增相同架构和 AOT 配置的板，只需用现有 `--target`，无需修改 SDK 或读取固件仓库。
 
-例如 `requires = ["media-player"]` 的应用可编译为通用 RISC-V 包。FAKE POD NANO PRO 提供该服务时允许打开；鱼鹰光电 P4C5 缺少该服务时会拒绝启动。仅用于增强体验的功能写入 `optional`，由 APP 在运行时决定是否显示相应控件。
+例如 `requires = ["media-player"]` 的应用可编译为通用 RISC-V 包。支持系统播放器的设备可启动应用，缺少该能力的设备会拒绝启动。仅用于增强体验的功能写入 `optional`，由 APP 在运行时决定是否显示相应控件。
 
 用 `aster verify 文件.ast` 可以离线查看安装包的架构、`supported_boards` 和 `requires`。例如专用播放器可在 `[app]` 写入：
 
@@ -2631,28 +2659,28 @@ supported_boards = ["fakepod-s31"]
 requires = ["display", "touch", "media-player"]
 ```
 
-新版固件在每次启动前按自身 `board` 标识和实际能力放行。旧包缺少 `supported_boards` 时继续按架构和能力运行；引入此字段之前的固件会忽略板型限制。
+固件启动时核对 `board` 标识和实际能力。省略 `supported_boards` 只会取消板型限制，固件仍会检查 ABI 和 CPU 架构。
 
 商城读取安装包的同一份声明。发布配置中的 `boards` 可缩小分发范围。详情页按当前版本显示本机型的实测记录。
 
-## ABI 4.6 连续麦克风
+## 连续麦克风
 
-APP 在 manifest 中设置 `abi_min = "4.6"` 并声明 `audio-in`。`aster_audio_capture_open(&info, sizeof(info))` 成功返回正数句柄，并填写实际采样率、声道数和位宽。没有输入设备返回 `ASTER_ENODEV`，缺少连续采集实现返回 `ASTER_ENOTSUP`，音频硬件被占用返回 `ASTER_EBUSY`。
+APP 在 manifest 中设置 `abi_min = "5.0"` 并声明 `audio-in`。`aster_audio_capture_open(&info, sizeof(info))` 成功返回正数句柄，并填写实际采样率、声道数和位宽。没有输入设备返回 `ASTER_ENODEV`，缺少连续采集实现返回 `ASTER_ENOTSUP`，音频硬件被占用返回 `ASTER_EBUSY`。
 
 每帧调用 `aster_audio_capture_read(handle, buf, sizeof(buf))`，每次提供整数个 PCM 帧的空间。正数是本次字节数，拷贝后由 APP 持有。返回 `ASTER_EAGAIN` 时让出控制，等下一帧。采集设备按自己的采样时钟持续运行。正常停止先调 `aster_audio_capture_finish(handle)`，继续读到 0，再调 `aster_audio_capture_close(handle)`。缓冲溢出时可以先读完连续有效的数据，随后收到 `ASTER_ENOSPC`。中途退出可以直接 close 丢弃尾部，运行时会在 APP 卸载时兜底释放。
 
 录制 WAV 按采样数计算时长，最终回填 RIFF 和 data 长度。存放到 SD 公共目录需要 `fs` 和 `sd` 权限。桌面模拟器通过 `--pcm-input` 提供测试音频，实机参数以 open 返回的格式为准。
 
 
-## ABI 4.7 图形加速和 APP CLI
+## 图形加速和 APP CLI
 
-使用下列任一导入的应用应声明 `abi_min = "4.7"`。固件和模拟器会先解析导入，再开始执行 APP。ABI 4.7 的无后端设备仍可加载这类 APP，功能查询返回零，直接调用返回 `ASTER_ENOTSUP`。
+应用使用 ABI 5.0。图形加速和 APP CLI 都是可选能力。声明为 `optional` 时，应用可在能力缺失的设备上启动。先检查功能位，并处理 `ASTER_ENOTSUP`。
 
 ### RGB565 光栅加速
 
 ```toml
 [app]
-abi_min = "4.7"
+abi_min = "5.0"
 optional = ["graphics-accel"]
 ```
 
@@ -2716,7 +2744,7 @@ static void draw_tile_pair(const aster_gfx_accel_tile_t tiles[2])
 
 ```toml
 [app]
-abi_min = "4.7"
+abi_min = "5.0"
 optional = ["cli"]
 permissions = ["cli"]
 ```

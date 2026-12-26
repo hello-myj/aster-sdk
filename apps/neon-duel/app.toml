@@ -2,8 +2,8 @@
 id = "com.example.neonduel"
 name = "霓虹对决"
 version = "1.0.1"
-abi      = "4.0.0"
-abi_min  = "4.0"
+abi      = "5.0.0"
+abi_min  = "5.0"
 aot = true
 optimize = "Os"
 orientation = "landscape"

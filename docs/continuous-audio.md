@@ -2,11 +2,11 @@
 
 游戏的循环、淡出与变调使用音效接口，长曲和蓝牙媒体控制使用单独的 `media-player`。立创、鱼鹰或自定义新板能否启用某项效果取决于该固件报告的能力；设备上安装同架构包后仍会在启动时检查 `requires`。
 
-当前 ABI 为 4.7.0（源码开发版，尚未发布对应安装包）。ABI4.1已提供连续音效及MP3文件预读；4.2新增内存WAV加载，旧4.1接口保持兼容。完整接口边界如下。
+当前 ABI 为 5.0.0。升级旧项目时请按[服务迁移步骤](services.md)重新编译。
 
 ## 工程配置
 
-用到下列任一新导入时，`app.toml` 必须写 `abi = "4.1.0"`、`abi_min = "4.1"`，并声明 `requires = ["audio-out", "audio-effects"]`。加载文件还需要 `permissions = ["fs"]`。保留旧调用的 4.0 应用仍可运行于 4.1 固件；新导入不能只靠 feature 判断来兼容旧固件，因为加载器会先解析导入。
+在 `app.toml` 的 `[app]` 中设置 `abi = "5.0.0"`、`abi_min = "5.0"`，并声明 `requires = ["audio-out", "audio-effects"]`。加载文件还需要 `permissions = ["fs"]`。
 
 ```c
 #include <aster/aster.h>
@@ -68,7 +68,7 @@ void free_engine(void)
 
 ## 生命周期与当前边界
 
-固件 APP 暂停和系统面板打开会冻结 APP 音效相位，恢复后继续；launcher 自身的提示音不受该冻结开关影响。旧 audio_pause/resume 仍控制整个播放会话，旧 audio_stop 仍停止全部播放。APP 退出/异常会回收音效。
+固件 APP 暂停和系统面板打开会冻结 APP 音效相位，恢复后继续；launcher 自身的提示音不受该冻结开关影响。`aster_audio_pause`、`aster_audio_resume` 和 `aster_audio_stop` 控制文件或压缩流播放会话。实时 PCM 由应用使用 `aster_pcm_finish` 和 `aster_pcm_close` 独立管理。APP 退出/异常会回收音效。
 
 背景音乐自然 EOF 时，已运行的音效继续 over-silence。**首版的 start_file、流式音乐启动/关闭和全局 stop 仍沿用旧会话交接；切歌可能停止音效。尚未提供独立 BGM stop，也未保证 SD 阻塞或解码繁忙时无欠载。** 请先启动 BGM，再 play_ex 启动循环；不要用全局 stop 停止单个引擎声。
 
@@ -84,15 +84,15 @@ python tools/build.py apps/continuous-audio --target xtensa
 
 固件 MP3 文件增加 16 KiB PSRAM 预读环和约 3 KiB 按需线程栈，停止后释放；PCM FIFO 使用环形索引。暂停跳转通过播放器统一交接，避免与 SD 生产线程竞争。在线流仍走原有网络环。
 
-微雪与 LCKFB 均完成 48 kHz MP3、暂停/跳转、长短文件 EOF、反复启停与内存回收、循环音效接续及上下拉检查，用户确认声音、画面与实体上下拉正常。微雪另有此前 600.57 秒单循环记录。完整验证记录位于固件仓库 docs/continuous-audio-implementation.zh-CN.md。
+此前版本的微雪与 LCKFB 测试记录包含 48 kHz MP3、暂停/跳转、长短文件 EOF、反复启停与内存回收、循环音效接续及上下拉检查，用户确认声音、画面与实体上下拉正常。微雪另有此前 600.57 秒单循环记录。完整验证记录位于固件仓库 docs/continuous-audio-implementation.zh-CN.md。
 
 本版不包含无缝切歌、独立输出线程或具体游戏源码改造；硬件欠载与 DMA 实时水位未知，SD 断卡/分配失败/长期复合压力尚未验收。浏览器端播放与 I²S 真机的验证范围分别记录，不能互相替代。
 
 
-## ABI 4.2 内存音效加载（本地源码候选）
+## 内存音效加载
 
-新增 `audio-effects-memory` 能力（feature 22）及 `aster_audio_effect_load_memory(const void *wav, uint32_t wav_bytes)`，签名 `(ii)i`。APP必须声明ABI/min 4.2和该requires能力，旧ABI4.1 APP接口及结构不变。接受完整RIFF PCM16 WAV，容器12..69632B、data最多65536B，mono/stereo 8..48kHz；与文件加载共享四句柄。未知/重复fmt/data、截断、越界和不对齐PCM长度均按现有WAV规则拒绝。
+加载内存中的 WAV 需要 `audio-effects-memory` 能力（feature 22）。在 `requires` 中声明该能力，再调用 `aster_audio_effect_load_memory(const void *wav, uint32_t wav_bytes)`。函数接受完整RIFF PCM16 WAV，容器12..69632B、data最多65536B，mono/stereo 8..48kHz；与文件加载共享四句柄。未知/重复fmt/data、截断、越界和不对齐PCM长度均按现有WAV规则拒绝。
 
 Host在调用返回前将PCM复制到自身拥有的有界缓冲，Guest随后可释放/改写输入；不会保留Guest指针。此函数需要audio-out及能力支持，不需要fs权限，也不访问SD。返回正句柄或稳定ASTER错误，后续play_ex/set_params/stop/unload语义与原接口相同。容器无效、内存范围非法、超过容器上限返回EINVAL；四句柄满或分配失败返回ENOMEM；平台无音频时返回ENODEV。模拟器实现相同有界复制与WAV解析。
 
-此为本地源码候选ABI扩展，尚未发布为官方SDK版本。新APP不能在旧4.1 Host加载，旧APP可继续使用4.2 Host。
+需要连续提交原始音频时，使用[实时 PCM 输出](services.md)，无需封装成 WAV。

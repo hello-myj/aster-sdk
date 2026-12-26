@@ -9,7 +9,13 @@ def family():
     document = sdk_root() / 'contract/release-family.json'
     if not document.is_file():
         raise ValueError('This standalone SDK does not pin firmware or simulator releases.')
-    return json.loads(document.read_text(encoding='utf-8'))
+    info = json.loads(document.read_text(encoding='utf-8'))
+    lock = json.loads((document.parent / 'lock.json').read_text(encoding='utf-8'))
+    if (info.get('abi') != lock['abi'] or
+            info.get('contract_api_sha256') != lock['sha256']['contract/api.json']):
+        raise ValueError(f"No published firmware/simulator family matches SDK ABI {lock['abi']}. "
+                         "Use a component built with this SDK contract.")
+    return info
 
 
 def cache():

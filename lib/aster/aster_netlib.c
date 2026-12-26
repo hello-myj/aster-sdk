@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * ABI 4.0 wrappers. App sources keep the 3.x function names; only these
- * six aster_net_* imports cross into the firmware.
+ * Typed wrappers over service 11 in the network domain.
  */
 #include <aster/aster.h>
 
@@ -353,16 +352,36 @@ int32_t aster_mqtt_close(uint32_t handle)
 	return aster_net_close(handle);
 }
 
+static int32_t ws_open(const char *url, uint32_t url_length, const char *headers,
+                       uint32_t headers_length, uint32_t timeout_ms)
+{
+	struct {
+		aster_net_open_hdr_t h;
+		aster_net_ws_open_t ws;
+	} req;
+	net_zero(&req, 0, sizeof(req));
+	req.h.size = headers_length ? sizeof(req) : sizeof(req.h);
+	req.h.version = ASTER_NET_ABI_VERSION;
+	req.h.proto = ASTER_NET_PROTO_WS;
+	req.h.flags = headers_length ? ASTER_NET_WS_HEADERS : 0;
+	req.h.timeout_ms = timeout_ms;
+	req.h.target = net_ref(url, url_length);
+	req.ws.headers = net_ref(headers, headers_length);
+	return aster_net_open(&req.h, req.h.size);
+}
+
 int32_t aster_ws_connect(const char *url, uint32_t url_length, uint32_t timeout_ms)
 {
-	aster_net_open_hdr_t req;
-	net_zero(&req, 0, sizeof(req));
-	req.size = sizeof(req);
-	req.version = ASTER_NET_ABI_VERSION;
-	req.proto = ASTER_NET_PROTO_WS;
-	req.timeout_ms = timeout_ms;
-	req.target = net_ref(url, url_length);
-	return aster_net_open(&req, sizeof(req));
+	return ws_open(url, url_length, NULL, 0, timeout_ms);
+}
+
+int32_t aster_ws_connect_with_headers(const char *url, uint32_t url_length,
+                                      const char *headers, uint32_t headers_length,
+                                      uint32_t timeout_ms)
+{
+	if (!headers || !headers_length || headers_length > ASTER_WS_HEADERS_LIMIT)
+		return ASTER_EINVAL;
+	return ws_open(url, url_length, headers, headers_length, timeout_ms);
 }
 
 int32_t aster_ws_status(uint32_t handle, aster_ws_status_t *status, uint32_t size)

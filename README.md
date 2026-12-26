@@ -1,13 +1,19 @@
 # Aster SDK
 
-应用开发仓库。代码包含 `<aster/aster.h>`，通过 `aster_*` 调用设备功能。当前 ABI 为 4.7.0，CPU 目标为 `xtensa`（ESP32-S3）和 `riscv`（ESP32-P4、ESP32-S31）。3.x 包需要用本 SDK 重新编译后再安装。
+这是 Aster 应用开发仓库。当前 ABI 为 5.0.0，CPU 目标为 `xtensa`（ESP32-S3）和 `riscv`（ESP32-P4、ESP32-S31）。应用包含 `<aster/aster.h>`，调用 `aster_*` C 接口。SDK 按系统、存储、硬件、图形、媒体和网络六个服务域选择 WASM 入口。应用只需导入实际用到的域。
 
-网络代码继续调用 `aster_network_*`、`aster_http_*`、`aster_mqtt_*`、`aster_ws_*`。这些函数在 `lib/aster/aster_netlib.c` 里转到六个导入：`aster_net_info`、`aster_net_open`、`aster_net_io`、`aster_net_status`、`aster_net_cancel`、`aster_net_close`。仅使用上述网络接口时，最低 ABI 可设为 4.0。使用后续新增导入时，按所用接口提高 `abi_min`；例如系统播放器的蓝牙设备枚举需要 4.5。
+**升级已有工程时，必须从源码重新编译。** 将 `app.toml` 的 `[app]` 更新为 `abi = "5.0.0"`、`abi_min = "5.0"`，清理旧产物并重新生成 WASM、AOT 和安装包。只改版本字段无法更新导入表。运行前确认固件或模拟器支持同一份 ABI 5.0 契约。见[迁移步骤、服务域路由与实时 PCM](docs/services.md)。
 
 从[开发包使用说明](docs/使用说明.md)选择源码或便携包，再从 [APP 开发手册](docs/app-development.md)查询接口、权限和最低 ABI。每个示例 README 列出其清单声明的启动条件。
 
 首次开机的字体和商城资源可由 SDK 本地服务提供，参见 [初始化资源服务器](docs/setup-server.md)。
 免服务器发布见 [GitHub 静态分发](docs/github-distribution.md)，包含自动编译、发布及设备源配置。
+
+## 设备回归
+
+[离线诊断](docs/diagnose.md)可从串口记录和回放结果中提取带行号的 JSON 报告，便于定位复位、回调超时、异常退出和内存变化。
+
+[串口触摸与 JSON 回放](docs/touch-replay.md)需要启用触摸注入的开发固件。设备与应用身份检查通过后，命令会逐步记录实际触点、耗时和检查点。另有[七个 P4C5 服务探针](experimental/services/README.md)，涵盖低内存、权限、流式音频、异常终止和重开。
 
 ## 选择 APP 架构
 
@@ -62,6 +68,7 @@ python tools/aster.py build --all --target xtensa --aot
 - TCP/UDP：见 [docs/network.md](docs/network.md)。
 - HTTP：见 [docs/http.md](docs/http.md)。
 - 时间：见 [docs/time.md](docs/time.md)。
+- 实时 PCM 输出需要 `audio-out` 能力和 `pcm` 权限。鱼鹰 P4C5 的配置、写入与排空示例见[服务调用指南](docs/services.md)。
 
 方向写在 `app.toml` 的 `[app]`：
 
@@ -74,7 +81,7 @@ orientation = "landscape"
 ## 更新契约
 
 ```bash
-python tools/import_contract.py /path/to/aster-contract-4.7.0.zip
+python tools/import_contract.py /path/to/aster-contract-5.0.0.zip
 python -m unittest discover -s tests -v
 ```
 
@@ -82,6 +89,6 @@ python -m unittest discover -s tests -v
 
 发布步骤见 [docs/release.md](docs/release.md)。命令说明见 [docs/sdk-cli.md](docs/sdk-cli.md)。许可见 [NOTICE.md](NOTICE.md)。
 
-便携 SDK 4.7.0 提供 Windows x64、Linux x64 开发工具，并引用固件 4.7.0 与 Windows 模拟器 1.2.0。两个开发包均自带配套的 RV32 编译器，Windows 可原生构建。源码版在 Linux 构建 RV32 AOT 时也需要支持按需内存和看门狗检查的 Aster 版 wamrc，详见[发布指南](docs/release.md)。首次开机需要的离线 SD 卡包可从固件 Release 下载。[SDK 下载](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v4.7.0) · [固件与资源](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v4.7.0)
+源码版在 Linux 构建 RV32 AOT 时需要支持按需内存和看门狗检查的 Aster 版 wamrc，详见[发布指南](docs/release.md)。使用便携包前核对[配套组件](docs/development-kit.md)的 ABI 和契约摘要。
 
-源码 ABI 4.7 增加可选的 RGB565 光栅加速和 APP CLI。能力查询、软件回退和命令格式见 [开发手册](docs/app-development.md#abi-47-图形加速和-app-cli)。[3D 基准测试应用](https://github.com/hello-myj/aster-apps/tree/main/GraphicsBench) 提供从自制模型到绘制与统计的完整示例。
+可选的 RGB565 光栅加速和 APP CLI 的能力查询、软件回退和命令格式见[开发手册](docs/app-development.md#图形加速和-app-cli)。[3D 基准测试应用](https://github.com/hello-myj/aster-apps/tree/main/GraphicsBench) 提供从自制模型到绘制与统计的完整示例。
