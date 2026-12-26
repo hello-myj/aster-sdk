@@ -18,7 +18,7 @@ ESP32-S3 工程将命令和路径中的 `riscv` 替换为 `xtensa`。设备固�
 
 ## 权限与设备能力
 
-`contract/api.json` 的 `permissions` 是权限名称与位掩码的来源。最多可声明十种互不重复的权限。读取麦克风需要 `mic`，读取相机帧需要 `camera`，实时 PCM 输出需要 `pcm`。能力查询只能确认驱动或服务是否可用，授权检查发生在实际操作时。P4C5 允许可信串口在运行中撤权。收到 `ASTER_EPERM` 时停止提交，恢复授权后重新打开资源。不要复用旧句柄。
+`contract/api.json` 的 `permissions` 定义了十二种权限和对应位掩码。清单不能出现重复名称。读取麦克风需要 `mic`，读取相机帧需要 `camera`，实时 PCM 输出需要 `pcm`，发送或接收应用消息需要 `ipc`，使用或提供输入法需要 `ime`。系统在执行操作时检查授权。P4C5 允许可信串口在运行中撤权。收到 `ASTER_EPERM` 时停止提交，恢复授权后重新打开资源。
 
 `aster_ws_connect_with_headers` 仅用于 WSS。可附带 Authorization、Device-Id、Client-Id、Protocol-Version 各一行。每行以 CRLF 结束，合计不超过 768 字节，无末尾空行。握手仍检查证书和设备时钟。凭据不能写入 URL、截图或调试日志。
 
@@ -28,9 +28,9 @@ ESP32-S3 工程将命令和路径中的 `riscv` 替换为 `xtensa`。设备固�
 
 | 服务域 | WASM 导入 | 服务 ID 与用途 |
 | --- | --- | --- |
-| 系统 | `env.aster_sys_call` | 1 核心服务，3 系统信息、帧率和 CLI，4 应用管理，6 日期和时间，12 定时器 |
+| 系统 | `env.aster_sys_call` | 1 核心服务，3 系统信息、帧率和 CLI，4 应用管理，6 日期和时间，12 定时器，16 [文件关联与消息](launch.md)，18 [输入法](launch.md) |
 | 存储 | `env.aster_storage_call` | 8 文件系统和 KV |
-| 硬件 | `env.aster_hw_call` | 7 相机、传感器和按键，15 触摸输入 |
+| 硬件 | `env.aster_hw_call` | 7 相机、传感器和按键，15 触摸输入，17 [相机连续采集](../include/aster/camera.h) |
 | 图形 | `env.aster_gfx_call` | 9 显示器计数、显示信息、表面和绘制，10 图片，14 光栅加速 |
 | 媒体 | `env.aster_media_call` | 2 实时 PCM，5 录音、音效、压缩流和系统播放器 |
 | 网络 | `env.aster_net_call` | 11 网络通信，13 Wi-Fi |

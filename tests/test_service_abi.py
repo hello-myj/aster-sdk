@@ -20,9 +20,9 @@ from aot_memory import encode
 
 I32 = b"\x7f"
 DOMAINS = {
-    "aster_sys_call": [1, 3, 4, 6, 12],
+    "aster_sys_call": [1, 3, 4, 6, 12, 16, 18],
     "aster_storage_call": [8],
-    "aster_hw_call": [7, 15],
+    "aster_hw_call": [7, 15, 17],
     "aster_gfx_call": [9, 10, 14],
     "aster_media_call": [2, 5],
     "aster_net_call": [11, 13],
@@ -96,7 +96,7 @@ class ServiceABI(unittest.TestCase):
 
     def test_each_route_has_one_domain_and_one_operation(self):
         services = [sid for group in aster_board.API["domains"].values() for sid in group]
-        self.assertCountEqual(services, range(1, 16))
+        self.assertCountEqual(services, range(1, 19))
         routes = set()
         for name, op in aster_board.API["operations"].items():
             with self.subTest(name=name):
@@ -146,6 +146,31 @@ class ServiceABI(unittest.TestCase):
             with self.subTest(permissions=invalid), self.assertRaisesRegex(ValueError, "permissions"):
                 self.app.permissions = invalid
                 target_checks.validate_app(self.app, self.target)
+
+    def test_handlers_survive_pack_and_validation(self):
+        self.project.write_text('[app]\nid="test.handoff"\npermissions=["fs","sd","ipc","ime"]\n'
+                                'file_types=["h264","264"]\ninput_method=true\nsources=["probe.c"]\n')
+        self.app = build.App(self.root)
+        self.app.target = self.target
+        manifest = self.verify(module(SYS))
+        self.assertEqual(manifest["file_types"], ["h264", "264"])
+        self.assertIs(manifest["input_method"], True)
+        self.assertEqual(manifest["permissions"], ["fs", "sd", "ipc", "ime"])
+
+    def test_handler_boundary_matches_install_policy(self):
+        for value in ["nes", ["NES"], [".nes"], ["a", "a"], ["a" * 13], ["中"],
+                      ["a/b"], [""], [1], list("abcdefghi")]:
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "file_types"):
+                target_checks.validate_access({"permissions": ["fs", "sd"], "file_types": value})
+        for perms in ([], ["sd"], ["fs"]):
+            with self.subTest(perms=perms), self.assertRaisesRegex(ValueError, "fs and sd"):
+                target_checks.validate_access({"permissions": perms, "file_types": ["nes"]})
+        for flag in (1, 0, "true", None, True):
+            with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "input_method"):
+                target_checks.validate_access({"input_method": flag})
+        self.project.write_text('[app]\nid="test.ime"\ninput_method=true\n')
+        with self.assertRaisesRegex(SystemExit, "ime"):
+            build.App(self.root)
 
     def test_component_selection_rejects_an_unrelated_family(self):
         import components

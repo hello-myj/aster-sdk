@@ -152,7 +152,7 @@ my-counter/
 
 能力名称按 `targets/<架构>.json` 的 `capabilities` 填写。常用项包括 `display`、`touch`、`audio-in`、`audio-out`、`audio-stream`、`audio-effects`、`audio-effects-memory`、`media-player`、`network`、`http`、`tls`、`mqtt`、`websocket`、`graphics-accel` 和 `cli`。固件启动时检查 `requires`。运行时用 `aster_system_has_feature` 查询可选能力，用 `aster_display_get_info` 获取尺寸。
 
-支持的权限名称只有：
+当前权限名称由 `contract/api.json` 的 `permissions` 字段定义。
 
 - `"fs"`：应用文件、打包资源、共享音乐，以及图片/音频文件加载。
 - `"kv"`：APP 独立持久化配置。
@@ -164,6 +164,10 @@ my-counter/
 - `"mic"` 允许一次性录音和连续采集。
 - `"camera"` 允许读取相机帧。
 - `"pcm"` 允许使用实时 PCM 输出。还需检查 `audio-out` 能力和 PCM 服务的可用性。
+- `"ipc"` 允许向同样声明此权限的目标应用发送一条启动消息或读取到达本次实例的消息。
+- `"ime"` 允许请求可安装输入法，或在 `input_method = true` 时作为输入法返回结果。
+
+关联文件需要在 `[app]` 中同时声明 `permissions = ["fs", "sd"]` 与 `file_types = ["h264", "264"]` 等扩展名。实际权限可包含其他所需项目。详见[文件、消息及输入法](launch.md)。相机连续采集还要协商服务 17，设备可返回 `ASTER_ENOTSUP`。应用内视频解码库见[视频库说明](../lib/video/README.md)。
 
 例如读图片需要 `permissions = ["fs"]`；有文件系统能力不等于有文件权限。显示、触摸和音量控制按设备能力查询。读取相机帧需要 `camera` 权限，采集麦克风需要 `mic`，实时 PCM 输出需要 `pcm`。这些权限与硬件能力分开检查。
 
@@ -516,7 +520,7 @@ UTF-8 长度参数是**字节数**，使用 `strlen`；不是汉字个数。文�
 - `/data/...`：本 APP 的持久数据。
 - `/cache/...`：本 APP 的缓存。
 - `/music/...`：设备共享音乐库，按只读路径使用。
-- `/sd/...`：SD 根路径，仅显式有 fs 和 sd 权限的 APP 使用。
+- `/sd/...` 仅供明确声明 `fs` 和 `sd` 的应用访问共享文件。系统目录 `/sd/aster` 及其子目录保留给系统。应用应通过 `/data`、`/cache` 和 `/assets` 访问自己的文件。
 
 使用绝对沙箱路径，不使用 `..`、Windows 盘符或 `/SD:` 作为 APP 内路径；`/SD:` 是设备部署工具使用的挂载路径。
 

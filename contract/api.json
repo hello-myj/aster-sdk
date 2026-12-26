@@ -78,14 +78,17 @@
       3,
       4,
       6,
-      12
+      12,
+      16,
+      18
     ],
     "aster_storage_call": [
       8
     ],
     "aster_hw_call": [
       7,
-      15
+      15,
+      17
     ],
     "aster_gfx_call": [
       9,
@@ -242,6 +245,22 @@
       "route": 459014,
       "argc": 2
     },
+    "aster_cam_stream_open": {
+      "route": 1114369,
+      "argc": 2
+    },
+    "aster_cam_stream_read": {
+      "route": 1114370,
+      "argc": 4
+    },
+    "aster_cam_stream_status": {
+      "route": 1114371,
+      "argc": 2
+    },
+    "aster_cam_stream_close": {
+      "route": 1114372,
+      "argc": 1
+    },
     "aster_cli_exec": {
       "route": 196865,
       "argc": 4
@@ -368,6 +387,34 @@
     },
     "aster_kv_delete": {
       "route": 524558,
+      "argc": 2
+    },
+    "aster_launch_read": {
+      "route": 1048833,
+      "argc": 2
+    },
+    "aster_file_handler": {
+      "route": 1048834,
+      "argc": 4
+    },
+    "aster_file_open": {
+      "route": 1048835,
+      "argc": 4
+    },
+    "aster_ipc_send": {
+      "route": 1048836,
+      "argc": 4
+    },
+    "aster_ime_list": {
+      "route": 1179905,
+      "argc": 2
+    },
+    "aster_ime_request": {
+      "route": 1179906,
+      "argc": 4
+    },
+    "aster_ime_commit": {
+      "route": 1179907,
       "argc": 2
     },
     "aster_net_info": {
@@ -542,6 +589,8 @@
     "cli": 64,
     "pcm": 128,
     "mic": 256,
-    "camera": 512
+    "camera": 512,
+    "ipc": 1024,
+    "ime": 2048
   }
 }

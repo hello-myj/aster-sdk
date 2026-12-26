@@ -36,6 +36,8 @@ The app declares itself in app.toml:
   max_memory     = 524288       # optional
   requires   = ["display"]      # optional: hard capability deps checked at launch
   permissions = ["pcm"]         # optional: see contract/api.json permissions
+  file_types = []               # optional: e.g. ["h264", "264"] needs fs + sd
+  input_method = false          # optional: provider packages need ime
   sources = ["src/main.c"]      # optional: defaults to every .c under src/
 """
 from __future__ import annotations
@@ -100,7 +102,6 @@ VALID_CATEGORIES = {"game", "tool", "system"}
 # verifier has to run anywhere). Two values and no "any": an absent key is how
 # a package says "follow the panel" (see ASTER_ORIENT_ANY in aster_pkg.h).
 VALID_ORIENTATIONS = aster_board.ORIENTATIONS
-VALID_PERMS = frozenset(aster_board.API["permissions"])
 
 
 # ---------- toolchain discovery (env -> repo-bundled -> /opt -> PATH) ----------
@@ -242,10 +243,11 @@ class App:
         target, min_abi = sdk_abi()
         self.abi: str = str(a.get("abi", target))
         # Reject stale projects before compiling any code or touching outputs.
-        from target_checks import validate_abi, validate_supported_boards
+        from target_checks import validate_abi, validate_access, validate_supported_boards
         self.abi_min: str = str(a.get("abi_min", min_abi))
         try:
             validate_abi({"min": self.abi_min, "target": self.abi}, target)
+            validate_access(a)
         except ValueError as error:
             sys.exit(f"error: {toml}: {error}")
         self.optimize: str = str(a.get("optimize", "O2"))
@@ -258,6 +260,8 @@ class App:
         validate_supported_boards(self.supported_boards)
         self.optional: list[str] = list(a.get("optional", []))
         self.permissions: list[str] = list(a.get("permissions", []))
+        self.file_types: list[str] = a.get("file_types", [])
+        self.input_method: bool = a.get("input_method", False)
         self.entry: str = a.get("entry", "")
         # AOT is the product default for small business apps (ABI 1.5+).
         # LVGL-in-wasm leftovers must set aot = false (AOT text will not
@@ -274,10 +278,6 @@ class App:
             sys.exit(f"error: {toml}: orientation must be one of "
                      f"{sorted(VALID_ORIENTATIONS)} or absent (follow the "
                      f"panel)")
-        for p in self.permissions:
-            if p not in VALID_PERMS:
-                sys.exit(f"error: {toml}: unknown permission {p!r} "
-                         f"(want {sorted(VALID_PERMS)})")
         # Optional [build] table: extra inputs for vendored C libraries.
         # Relative entries resolve against the app dir. Apps draw through the
         # gfx engine (abi/include/aster/gfx.h) instead of linking LVGL.
@@ -518,6 +518,10 @@ def make_manifest(app: App) -> dict:
         m["optional"] = app.optional
     if app.permissions:
         m["permissions"] = app.permissions
+    if getattr(app, "file_types", None):
+        m["file_types"] = app.file_types
+    if getattr(app, "input_method", False):
+        m["input_method"] = True
     if app.category:
         m["category"] = app.category
     if app.orientation:

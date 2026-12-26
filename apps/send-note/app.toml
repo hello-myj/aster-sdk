@@ -1,0 +1,12 @@
+[app]
+id = "aster.example.sendnote"
+name = "Send a note"
+version = "1.0.0"
+abi = "5.0.0"
+abi_min = "5.0"
+category = "tool"
+aot = true
+stack = 16384
+initial_memory = 131072
+max_memory = 262144
+permissions = ["ipc"]

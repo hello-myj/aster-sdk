@@ -34,14 +34,28 @@ def validate_supported_boards(boards):
             raise ValueError("invalid device board ID in supported_boards: " + repr(board))
 
 
-def validate_manifest(manifest, target):
-    validate_supported_boards(manifest.get("supported_boards", []))
+def validate_access(manifest):
     permissions = manifest.get("permissions", [])
     if (not isinstance(permissions, list)
             or any(not isinstance(name, str) or name not in aster_board.API["permissions"]
                    for name in permissions)
             or len(set(permissions)) != len(permissions)):
         raise ValueError("invalid or duplicate application permissions")
+    extensions = manifest.get("file_types", [])
+    if (not isinstance(extensions, list) or len(extensions) > 8
+            or any(not isinstance(ext, str) or not re.fullmatch("[a-z0-9]{1,12}", ext)
+                   for ext in extensions) or len(set(extensions)) != len(extensions)):
+        raise ValueError("file_types must list up to 8 distinct lowercase extensions without dots")
+    if extensions and not {"fs", "sd"}.issubset(permissions):
+        raise ValueError("file_types requires fs and sd permissions")
+    ime = manifest.get("input_method", False)
+    if not isinstance(ime, bool) or (ime and "ime" not in permissions):
+        raise ValueError("input_method must be boolean and requires ime permission when enabled")
+
+
+def validate_manifest(manifest, target):
+    validate_supported_boards(manifest.get("supported_boards", []))
+    validate_access(manifest)
     requires = manifest.get("requires", [])
     if not isinstance(requires, list) or len(requires) > 8:
         raise ValueError("requires must be a list of up to 8 capability names")
@@ -74,6 +88,8 @@ def validate_app(app, target):
     validate_manifest({"id": app.id, "product": "aster", "target_id": target["id"],
                        "abi": {"min": app.abi_min, "target": app.abi},
                        "requires": app.requires, "permissions": getattr(app, "permissions", []),
+                       "file_types": getattr(app, "file_types", []),
+                       "input_method": getattr(app, "input_method", False),
                        "memory": {"initial": app.initial_memory, "max": app.max_memory,
                                   "stack": app.stack}}, target)
 
