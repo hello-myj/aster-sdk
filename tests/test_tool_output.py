@@ -2,6 +2,7 @@ import contextlib
 import io
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +11,22 @@ import build
 
 
 class ToolOutput(unittest.TestCase):
+    def test_windows_checkout_of_linux_wasi_compiler_links(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(build._platform, "system", return_value="Linux"):
+            folder = Path(work)
+            for name, target in (("clang", "clang-18"), ("wasm-ld", "lld")):
+                path = folder / name
+                path.write_bytes(target.encode())
+                self.assertEqual(build._linux_tool_alias(path), path)
+                binary = folder / target
+                binary.touch()
+                binary.chmod(0o755)
+                self.assertEqual(build._linux_tool_alias(path), binary)
+                self.assertEqual(path.read_bytes(), target.encode())
+                for text in (b"../clang-18", b"other", b"#!/bin/sh\nexec clang-18"):
+                    path.write_bytes(text)
+                    self.assertEqual(build._linux_tool_alias(path), path)
+
     def test_native_ansi_diagnostics_survive_utf8_python(self):
         raw = '警告：中文路径'.encode('gbk')
         command = [sys.executable, '-c', f'import os; os.write(2, {raw!r})']

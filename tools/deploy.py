@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Verify device identity, transfer and install an APP; never builds/flashes firmware."""
 import argparse
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 import re
-import subprocess
+import struct
 import sys
 import time
 from pathlib import Path
@@ -11,6 +11,37 @@ from pathlib import Path
 import aster_board
 from target_checks import validate_device
 from verify_ast import check
+
+
+def device_package(path, pubkey, target):
+    """Verify the SDK package and keep a stable payload across device discovery."""
+    data = path.read_bytes()
+    try:
+        manifest = check(path, pubkey, target["id"], data=data)
+    except (AssertionError, struct.error) as error:
+        raise ValueError(f"invalid device package: {error}") from error
+    offset, size = struct.unpack_from("<II", data, 28)
+    aot = memoryview(data)[offset:offset + size]
+    if not size:
+        raise ValueError("device deployment requires AOT; rebuild with --aot")
+    # Both shipping WAMR v6 backends use a 48-byte target-info section.
+    # Check its architecture as well as the ASTP target tag checked above.
+    if (size < 64 or struct.unpack_from("<4sIII", aot) != (b"\0aot", 6, 0, 48)
+            or bytes(aot[48:64]).split(b"\0", 1)[0] != target["aot_target"].encode()):
+        raise ValueError("invalid AOT format or CPU for selected target")
+    if target.get("aot_profile") == "rv32-ilp32f-interruptible":
+        # Match the runtime's shared or interruptible-private memory profiles.
+        if size < 96 or not aot[32] & 4:
+            raise ValueError("RV32 AOT requires an interruptible memory profile")
+        kind, length, imports, memories, flags, unit, initial, maximum = struct.unpack_from("<8I", aot, 64)
+        if (kind != 1 or not 24 <= length <= size - 72 or imports or memories != 1
+                or not (flags == 3 or (flags == 1 and aot[39] & 0x80))
+                or initial > maximum or not 0 < unit * maximum <= 0xffffffff):
+            raise ValueError("RV32 AOT requires an interruptible memory profile")
+    boards = manifest.get("supported_boards")
+    if boards and target.get("board_id") and target["board_id"] not in boards:
+        raise ValueError("package supported_boards excludes selected hardware")
+    return manifest, data
 
 
 def shell_command(port, command, timeout=45, connection=None):
@@ -55,25 +86,52 @@ def installation_error(response):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
-    parser.add_argument("--target", required=True)
+    parser.add_argument("--target")
+    parser.add_argument("--hardware", help="require this connected hardware model")
     parser.add_argument("--port", default="auto")
     parser.add_argument("--console")
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--pubkey", type=Path)
     args = parser.parse_args(argv)
-    target = aster_board.get(args.target)
-    manifest = check(args.package, args.pubkey, args.target)
+    target = (aster_board.get_hardware(args.hardware, args.target) if args.hardware
+              else aster_board.get(args.target))
+    manifest, image = device_package(args.package, args.pubkey, target)
     import aster_send
-    port, pong = aster_send.find_port(args.port, brd=target)
+    port, pong = aster_send.find_port(args.port, brd=target, manifest=manifest)
     if not port:
         raise RuntimeError("no device answered the deployment probe")
-    validate_device(pong, target)
+    selected = validate_device(pong, target, manifest=manifest)
     remote = target["deployment"]["package_dir"] + "/" + manifest["id"] + ".ast"
-    console = args.console or (port if "serial=shared" in pong else target["console"])
-    shared = console == port and "serial=shared" in pong
-    with (aster_send.open_serial(port, timeout=0.2, write_timeout=10)
-          if shared else nullcontext(None)) as connection:
-        reply = aster_send.send_file(port, args.package, remote, target=target, connection=connection)
+    shared = selected.get("serial") == "shared"
+    console = args.console
+    if console in (None, "auto"):
+        if shared:
+            console = port
+        elif sys.platform == "win32":
+            # Zephyr's file-only CDC endpoint has no shell. Board defaults
+            # such as /dev/ttyUSB0 do not identify a Windows COM port.
+            console, _ = aster_send.find_port(brd=target, manifest=manifest, console_for=(port, selected))
+        else:
+            console = target["console"]
+    if shared and console != port:
+        raise ValueError("shared transport requires the same --port and --console")
+    if not shared and (not console or console == port):
+        raise ValueError("separate file service requires a matching --console")
+    with ExitStack() as stack:
+        def connect(name):
+            link = stack.enter_context(aster_send.open_serial(name, timeout=0.2, write_timeout=10))
+            fields = validate_device(aster_send._probe(link) or "", target,
+                                     manifest=manifest, previous=selected)
+            if name == port and fields.get("serial") != selected.get("serial"):
+                raise ValueError("device transport changed between probes")
+            if name == console and fields.get("serial") != "shared":
+                raise ValueError("--console must report serial=shared")
+            return link
+
+        data_link = connect(port)
+        connection = data_link if shared else connect(console)
+        reply = aster_send.send_file(port, args.package, remote, target=target, connection=data_link,
+                                     manifest=manifest, previous=selected, data=image)
         if reply != "OK":
             raise RuntimeError("package transfer failed: " + str(reply))
         response = shell_command(console, "aster app install " + remote, connection=connection)

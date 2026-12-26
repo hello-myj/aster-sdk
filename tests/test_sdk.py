@@ -1,4 +1,5 @@
 import copy
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -147,18 +148,23 @@ class BuildPipeline(unittest.TestCase):
 
 
 class Deployment(unittest.TestCase):
+    @staticmethod
+    def shared_sender(reply):
+        abi = aster_board.get("xtensa")["abi"]
+        pong = f"PONG sd=1 product=aster target=xtensa abi={abi} board=demo serial=shared"
+        return SimpleNamespace(find_port=lambda *a, **kw: ("/dev/fake", pong),
+                               open_serial=lambda *a, **kw: nullcontext(object()),
+                               _probe=lambda link: pong, send_file=lambda *a, **kw: reply)
+
     def test_background_error_does_not_hide_install_result(self):
         import deploy
-        abi = aster_board.get("xtensa")["abi"]
-        sender = SimpleNamespace(find_port=lambda *a, **kw: (
-            "/dev/fake", f"PONG sd=1 product=aster target=xtensa abi={abi}"),
-            send_file=lambda *a, **kw: "OK")
+        sender = self.shared_sender("OK")
         for response, success in (
                 ("[00:01:05] SNTP sync failed: -11\r\ninstalled OK\r\naster:~$ ", True),
                 ("install failed: -7\r\naster:~$ ", False),
                 ("[00:01:05] another app was installed\r\naster:~$ ", False)):
             with self.subTest(response=response), \
-                 patch.object(deploy, "check", return_value={"id": "test.hello"}), \
+                 patch.object(deploy, "device_package", return_value=({"id": "test.hello"}, b"app")), \
                  patch.dict(sys.modules, {"aster_send": sender}), \
                  patch.object(deploy, "shell_command", return_value=response):
                 args = ["test.ast", "--target", "xtensa"]
@@ -170,12 +176,9 @@ class Deployment(unittest.TestCase):
 
     def test_failed_transfer_cannot_install_stale_package(self):
         import deploy
-        abi = aster_board.get("xtensa")["abi"]
-        sender = SimpleNamespace(find_port=lambda *a, **kw: (
-            "/dev/fake", f"PONG sd=1 product=aster target=xtensa abi={abi}"),
-            send_file=lambda *a, **kw: "ERR -5")
+        sender = self.shared_sender("ERR -5")
         with patch.object(sys, "argv", ["deploy", "test.ast", "--target", "xtensa"]), \
-             patch.object(deploy, "check", return_value={"id": "test.hello"}), \
+             patch.object(deploy, "device_package", return_value=({"id": "test.hello"}, b"app")), \
              patch.dict(sys.modules, {"aster_send": sender}), \
              patch.object(deploy, "shell_command") as shell:
             with self.assertRaisesRegex(RuntimeError, "transfer failed"):
@@ -186,7 +189,7 @@ class Deployment(unittest.TestCase):
         import deploy
         sender = SimpleNamespace(find_port=lambda *a, **kw: ("/dev/fake", "PONG sd=1"))
         with patch.object(sys, "argv", ["deploy", "test.ast", "--target", "xtensa"]), \
-             patch.object(deploy, "check", return_value={"id": "test.hello"}), \
+             patch.object(deploy, "device_package", return_value=({"id": "test.hello"}, b"app")), \
              patch.dict(sys.modules, {"aster_send": sender}):
             with self.assertRaisesRegex(ValueError, "not Aster"):
                 deploy.main()

@@ -104,7 +104,6 @@ def main(argv=None) -> int:
     sub.add_parser("ports", help="list serial ports")
     probe = sub.add_parser("probe", help="identify Aster file-service port")
     probe.add_argument("--port", default="auto")
-    probe.add_argument("--target", default="xtensa")
     compile_app = sub.add_parser("build", help="compile an APP using the toolchain EXE")
     compile_app.add_argument("app", type=Path)
     compile_app.add_argument("--toolchain", type=Path)
@@ -114,20 +113,20 @@ def main(argv=None) -> int:
     push.add_argument("local", type=Path)
     push.add_argument("remote", nargs="?", help="absolute /SD:/ path")
     push.add_argument("--port", default="auto")
-    push.add_argument("--target", default="xtensa")
     install = sub.add_parser("deploy", help="verify, transfer and install an APP")
     install.add_argument("package", type=Path)
     install.add_argument("--port", default="auto")
     install.add_argument("--console", default="auto")
-    install.add_argument("--target", default="xtensa")
     install.add_argument("--run", action="store_true")
     build = sub.add_parser("build-deploy", help="compile with toolchain EXE and install")
     build.add_argument("app", type=Path)
     build.add_argument("--toolchain", type=Path)
     build.add_argument("--port", default="auto")
     build.add_argument("--console", default="auto")
-    build.add_argument("--target", default="xtensa")
     build.add_argument("--run", action="store_true")
+    for cmd in (probe, push, install, build):
+        cmd.add_argument("--hardware", help="require this connected hardware model")
+        cmd.add_argument("--target", help="CPU target (defaults to xtensa without --hardware)")
     shell = sub.add_parser("shell", help="run a firmware shell command")
     shell.add_argument("words", nargs="+")
     shell.add_argument("--console", default="auto")
@@ -140,7 +139,7 @@ def main(argv=None) -> int:
     shot = sub.add_parser("screenshot", help="capture screen as PNG")
     shot.add_argument("output", type=Path)
     shot.add_argument("--console", default="auto")
-    shot.add_argument("--page", choices=("home", "apps"))
+    shot.add_argument("--page", choices=("home", "apps", "all", "media", "games", "explore"))
     flash = sub.add_parser("flash", help="flash a merged ESP32-S3 firmware image")
     flash.add_argument("image", type=Path)
     flash.add_argument("--port", required=True, help="bootloader UART, e.g. COM3")
@@ -180,19 +179,21 @@ def main(argv=None) -> int:
         print(f"{args.output}: {width}x{height}")
         return 0
 
-    target = aster_board.get(args.target)
-    port, pong = data_port(args.port, target)
-    if args.command == "probe":
-        print(f"{port}: {pong}")
-        return 0
-    if args.command == "push":
+    target = (aster_board.get_hardware(args.hardware, args.target) if args.hardware
+              else aster_board.get(args.target or "xtensa"))
+    if args.command in ("probe", "push"):
+        port, pong = data_port(args.port, target)
+        if args.command == "probe":
+            print(f"{port}: {pong}")
+            return 0
         if not args.local.is_file():
             parser.error(f"file missing: {args.local}")
         remote = args.remote or "/SD:/" + args.local.name
         if (not remote.startswith("/SD:/") or any(part == ".." for part in remote.split("/"))
                 or any(char.isspace() for char in remote)):
             parser.error("remote path must be an absolute /SD:/ path without spaces or '..'")
-        response = aster_send.send_file(port, args.local, remote, target=target)
+        response = aster_send.send_file(port, args.local, remote, target=target,
+                                        previous=validate_device(pong, target))
         if response != "OK":
             raise RuntimeError("file transfer failed: " + response)
         print(f"{args.local} -> {remote}: OK")
@@ -200,12 +201,13 @@ def main(argv=None) -> int:
     if args.command == "build-deploy":
         app = args.app.resolve()
         manifest = tomllib.loads((app / "app.toml").read_text(encoding="utf-8"))
-        workspace = build_project(app, args.target, args.toolchain)
-        args.package = workspace / "dist" / args.target / (manifest["app"]["id"] + ".ast")
-    console = (port if args.console == "auto" and "serial=shared" in pong
-               else console_port(args.console, port))
-    command = [str(args.package), "--port", port, "--console", console,
-               "--target", args.target]
+        workspace = build_project(app, target["id"], args.toolchain)
+        args.package = workspace / "dist" / target["id"] / (manifest["app"]["id"] + ".ast")
+    # Select the port only after the package and its device requirements are known.
+    command = [str(args.package), "--port", args.port, "--console", args.console,
+               "--target", target["id"]]
+    if args.hardware:
+        command.extend(["--hardware", args.hardware])
     if args.run:
         command.append("--run")
     return deploy.main(command)

@@ -94,8 +94,15 @@ def validate_app(app, target):
                                   "stack": app.stack}}, target)
 
 
-def validate_device(pong, target, requires=()):
-    fields = dict(token.split("=", 1) for token in pong.split() if "=" in token)
+def validate_device(pong, target, requires=(), *, manifest=None, previous=None):
+    """Return the validated identity for subsequent probes of this connection."""
+    fields = {}
+    for token in pong.split():
+        key, sep, value = token.partition("=")
+        if sep:
+            if key in fields:
+                raise ValueError("duplicate device field: " + key)
+            fields[key] = value
     if not pong.startswith("PONG ") or fields.get("product") != "aster":
         raise ValueError("connected device is not Aster firmware")
     if fields.get("target") != target["id"]:
@@ -106,12 +113,24 @@ def validate_device(pong, target, requires=()):
     if fields.get("sd") != "1":
         raise ValueError("device storage is not mounted")
 
+    board = fields.get("board")
+    if board is not None or manifest is not None or target.get("board_id"):
+        if not board or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,39}", board):
+            raise ValueError("device did not report a valid board ID")
+    if target.get("board_id") and board != target["board_id"]:
+        raise ValueError(f"connected board {board} differs from selected hardware {target['board_id']}")
+    if previous is not None and (previous.get("board") != board or version(previous["abi"]) != device):
+        raise ValueError("device board or ABI changed between probes")
+    if manifest is not None:
+        if manifest.get("supported_boards") and board not in manifest["supported_boards"]:
+            raise ValueError(f"package supported_boards excludes connected board {board}")
+        requires = manifest.get("requires", [])
     bits = aster_board.API["feature_bits"]
     if requires:
-        try:
-            caps = int(fields["caps"], 16)
-        except (KeyError, ValueError):
-            raise ValueError("device did not report runtime capabilities") from None
+        if not re.fullmatch(r"[0-9a-fA-F]{1,16}", fields.get("caps", "")):
+            raise ValueError("device did not report valid runtime capabilities")
+        caps = int(fields["caps"], 16)
         missing = [name for name in requires if name not in bits or not caps & (1 << bits[name])]
         if missing:
             raise ValueError("device mode/configuration lacks capabilities: " + ", ".join(missing))
+    return fields

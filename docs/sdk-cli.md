@@ -49,14 +49,15 @@ aster run
 - `--template`：选择模板，默认 `hello`。
 - `--id`：应用唯一标识，建议使用 `com.example.game`；省略时从目录名生成 `app.<目录名>`。更改名称不必更改 ID。
 - `--name`：安装到设备后显示的应用名称，省略时使用目录名。
-- `--target`：CPU 平台，保存到项目 `app.toml` 的 `[sdk] target` 中。当前支持 `xtensa`（ESP32-S3）和 `riscv`（ESP32-P4、ESP32-S31）。构建可用 `--hardware` 指定已知板型作为架构简称；新板可以沿用已有架构。以 `aster targets` 输出为准。
+- `--target` 选择 CPU 平台。当前支持 `xtensa`（ESP32-S3）和 `riscv`（ESP32-P4、ESP32-S31）。新板可以沿用已有架构。以 `aster targets` 输出为准。
+- `--hardware` 选择已知板型。构建时据此选择架构和输出目录，`run`、`deploy`、`probe` 和 `push` 还会核对设备上报的板型 ID。若同时指定 `--target`，两者必须匹配。仅构建时不会给通用包添加板型限制。
 - `build [项目目录]`：编译并验证 `.ast` 包，省略目录时使用当前目录。真实设备必须包含 AOT；`--aot` 强制开启，`--no-aot` 仅用于模拟器/主机测试。设备安装和启动均不回退 WASM。
 - `run [项目目录]`：编译、传输、安装并启动应用。`--no-build` 使用已有包。
 - `--port`：文件传输端口，填系统枚举到的串口，例如 `aster run --port <串口>`。探测返回 `serial=shared` 时，安装和运行使用同一个端口。上传前关闭占用该口的监视器。
 
 Linux 串口需要当前用户具有读写权限；通常由设备所属的 dialout/uucp 组控制，按发行版配置后重新登录。`install` 不自动修改用户组或使用 sudo。
 
-平台优先级：命令行 `--target` > 项目 `[sdk].target` > `ASTER_TARGET` > SDK 仅有的一个平台。按架构构建时，输出在项目的 `build/<target>/` 和 `dist/<target>/<id>.ast`。部署必须同时给出 `--port`，不要从板号推断端口或面板尺寸。显式使用 `--hardware` 时，输出在架构目录下按简称再分一层。新增素材或多个 C 文件在 `app.toml` 的 `assets` / `sources` 中声明。
+未指定板型时，项目构建优先使用命令行 `--target`，其次是项目 `[sdk].target`、`ASTER_TARGET` 和 SDK 默认平台。按架构构建时，输出在项目的 `build/<target>/` 和 `dist/<target>/<id>.ast`。显式使用 `--hardware` 时，输出在架构目录下按简称再分一层。新增素材或多个 C 文件在 `app.toml` 的 `assets` / `sources` 中声明。
 
 ## 其他命令
 
@@ -65,6 +66,8 @@ aster targets
 aster doctor
 aster verify dist/xtensa/com.example.mygame.ast
 aster deploy dist/xtensa/com.example.mygame.ast --target xtensa --port <串口> --run
+aster run ./my-app --hardware osptek-p4 --port <串口>
+aster deploy dist/riscv/osptek-p4/com.example.mygame.ast --hardware osptek-p4 --run
 aster ports
 aster probe --port <串口>
 aster debug --console <串口>
@@ -74,7 +77,9 @@ aster shell --console <串口> aster sys info
 
 `doctor` 检查依赖与工具链位置。`verify` 从包中读取目标架构，并显示板型及必需能力。`deploy` 传输和安装现成包，加 `--run` 可在安装后启动。`debug` 查看串口日志。设备子命令的其他参数通过 `aster <命令> --help` 查询。
 
-`screenshot` 从支持截图的固件读取当前画面并保存为 PNG。在桌面可用 `--page home` 或 `--page apps` 指定页面。SDK 根据固件声明的传输长度和串口波特率调整等待时间，核对数据分块和 CRC 后再写入文件。例如 480×480 的未压缩截图在 115200 波特率下可能需要近一分钟。固件明确拒绝截图时，命令会立即报错。
+部署前会检查包内 AOT、设备板型、ABI、存储和当前必需能力。自动探测会跳过不匹配的设备，无法唯一选定时请显式指定 `--port`。详见[串口传输](serial-console-transfer.md)。
+
+`screenshot` 从支持截图的固件读取当前画面并保存为 PNG。在桌面可用 `--page home` 或 `--page apps` 指定首页或分类选择页。新版 FLUX 桌面也支持 `all`、`media`、`games` 和 `explore`，可直接检查各分类的画面。页面请求会切换当前显示，不会启动应用。SDK 根据固件声明的传输长度和串口波特率调整等待时间，核对数据分块和 CRC 后再写入文件。例如 480×480 的未压缩截图在 115200 波特率下可能需要近一分钟。固件明确拒绝截图时，命令会立即报错。
 
 `aster env --shell bash` / `powershell` / `cmd` 输出激活当前 SDK 的命令，`aster source` 是别名。例如 Linux `eval "$(aster env --shell bash)"`，PowerShell `aster env --shell powershell | Out-String | Invoke-Expression`。子进程不能直接修改父终端环境，因此要 source/执行输出的环境脚本。
 

@@ -31,10 +31,11 @@ class InstallErrors(unittest.TestCase):
         import aster_send
         response = ('install: stage=manifest operation=write path=/SD:/test/manifest.json result=2 expected=200\n'
                     'install failed: -7 (I/O error)\naster:~$')
-        with patch.object(deploy.aster_board, 'get', return_value={'deployment': {'package_dir': '/SD:'}}), \
-             patch.object(deploy, 'check', return_value={'id': 'test.app'}), \
-             patch.object(deploy, 'validate_device'), \
-             patch.object(aster_send, 'find_port', return_value=('TRANSFER', 'PONG target=xtensa')), \
+        pong = 'PONG product=aster target=xtensa board=demo abi=5.0 sd=1'
+        with patch.object(deploy, 'device_package', return_value=({'id': 'test.app'}, b'app')), \
+             patch.object(aster_send, 'find_port', return_value=('TRANSFER', pong)), \
+             patch.object(aster_send, 'open_serial'), \
+             patch.object(aster_send, '_probe', side_effect=[pong, pong+' serial=shared']), \
              patch.object(aster_send, 'send_file', return_value='OK'), \
              patch.object(deploy, 'shell_command', return_value=response) as shell:
             with self.assertRaisesRegex(RuntimeError, 'stage=manifest operation=write'):
@@ -43,10 +44,11 @@ class InstallErrors(unittest.TestCase):
 
     def test_background_failure_does_not_invalidate_successful_deployment(self):
         import aster_send
-        with patch.object(deploy.aster_board, 'get', return_value={'deployment': {'package_dir': '/SD:'}}), \
-             patch.object(deploy, 'check', return_value={'id': 'test.app'}), \
-             patch.object(deploy, 'validate_device'), \
-             patch.object(aster_send, 'find_port', return_value=('TRANSFER', 'PONG target=xtensa')), \
+        pong = 'PONG product=aster target=xtensa board=demo abi=5.0 sd=1'
+        with patch.object(deploy, 'device_package', return_value=({'id': 'test.app'}, b'app')), \
+             patch.object(aster_send, 'find_port', return_value=('TRANSFER', pong)), \
+             patch.object(aster_send, 'open_serial'), \
+             patch.object(aster_send, '_probe', side_effect=[pong, pong+' serial=shared']), \
              patch.object(aster_send, 'send_file', return_value='OK'), \
              patch.object(deploy, 'shell_command', side_effect=['SNTP sync failed: -11\ninstalled OK\n', 'started test.app\n']) as shell:
             self.assertEqual(deploy.main(['test.ast', '--target', 'xtensa', '--port', 'TRANSFER', '--console', 'CONSOLE', '--run']), 0)

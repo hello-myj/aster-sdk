@@ -35,7 +35,7 @@ def vector(data):
     return bytes(encode(len(data))) + data
 
 
-def module(*imports, args=I32 * 6, result=I32):
+def module(*imports, args=I32 * 6, result=I32, hooks=None):
     """Wasm fixture with a nonzero domain type index and four real exports."""
     def section(kind, data):
         return bytes([kind]) + vector(data)
@@ -47,9 +47,10 @@ def module(*imports, args=I32 * 6, result=I32):
              func(b"", b""), func(I32, b""))
     entries = [vector(mod.encode()) + vector(name.encode()) + bytes([0, index])
                for mod, name, index in imports]
-    exports = [vector(name.encode()) + bytes([0, i + len(entries)])
-               for i, name in enumerate(("aster_app_init", "aster_app_start",
-                                         "aster_app_stop", "aster_app_event"))]
+    if hooks is None:
+        hooks = {"init": 0, "start": 1, "stop": 2, "event": 3}
+    exports = [vector(("aster_app_" + name).encode()) + bytes([0, i + len(entries)])
+               for name, i in hooks.items()]
     return (b"\0asm\1\0\0\0" + section(1, bytes([len(types)]) + b"".join(types))
             + section(2, bytes([len(entries)]) + b"".join(entries))
             + section(3, bytes([4, 2, 3, 3, 4]))
@@ -93,6 +94,34 @@ class ServiceABI(unittest.TestCase):
                 manifest = self.verify(module(*imports))
                 self.assertEqual(manifest["permissions"], ["pcm"])
                 self.assertEqual(manifest["abi"], {"min": "5.0", "target": "5.0.0"})
+
+    def test_lifecycle_signatures_and_optional_hooks(self):
+        required = {"init": 0, "event": 3}
+        optional = ("start", "stop", "destroy", "pause", "resume")
+        for mask in range(1 << len(optional)):
+            hooks = {**required, **{name: 1 for i, name in enumerate(optional) if mask & (1 << i)}}
+            with self.subTest(mask=mask):
+                self.verify(module(SYS, hooks=hooks))
+        for name in required:
+            with self.subTest(missing=name), self.assertRaisesRegex(AssertionError, "missing exports"):
+                self.verify(module(hooks={k: v for k, v in required.items() if k != name}))
+        for name in (*required, *optional):
+            wrong = 1 if name in required else 3
+            with self.subTest(wrong=name), self.assertRaisesRegex(AssertionError, name + " signature"):
+                self.verify(module(SYS, hooks={**required, name: wrong}))
+
+    def test_verify_immutable_package_snapshot(self):
+        self.verify(module(SYS))
+        path = self.root / "test.ast"
+        package = path.read_bytes()
+        path.write_bytes(b"not the original package")
+        with redirect_stdout(StringIO()):
+            self.assertEqual(verify_ast.check(path, board="riscv", data=package)["id"],
+                             "test.domains")
+            with self.assertRaisesRegex(AssertionError, "magic"):
+                verify_ast.check(path, board="riscv")
+            with self.assertRaises(TypeError):
+                verify_ast.check(path, board="riscv", data=bytearray(package))
 
     def test_each_route_has_one_domain_and_one_operation(self):
         services = [sid for group in aster_board.API["domains"].values() for sid in group]

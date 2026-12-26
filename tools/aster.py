@@ -372,7 +372,7 @@ def main(argv=None):
         cmd = commands.add_parser(name)
         cmd.add_argument('project', nargs='?', default='.')
         cmd.add_argument('--target')
-        cmd.add_argument('--hardware', help='optional bundled board alias for selecting a CPU architecture')
+        cmd.add_argument('--hardware', help='select the build profile and require this model when running')
         aot = cmd.add_mutually_exclusive_group()
         aot.add_argument('--aot', action='store_true')
         aot.add_argument('--no-aot', action='store_true')
@@ -389,6 +389,7 @@ def main(argv=None):
         cmd.add_argument('package', type=Path)
         cmd.add_argument('--target')
         if name == 'deploy':
+            cmd.add_argument('--hardware', help='require this hardware model on the connected device')
             cmd.add_argument('--port', default='auto')
             cmd.add_argument('--console', default='auto')
             cmd.add_argument('--run', action='store_true')
@@ -419,6 +420,8 @@ def main(argv=None):
     if args.command in ('build', 'run'):
         if args.command == 'run' and (args.all or args.clean):
             parser.error('run does not accept --all or --clean')
+        if args.command == 'run' and args.no_aot:
+            parser.error('run requires AOT; use build --no-aot for the simulator')
         if args.command == 'run' and args.no_build:
             project = project_path(args.project)
             if args.hardware:
@@ -437,6 +440,10 @@ def main(argv=None):
             args.package /= args.hardware
         args.package /= manifest['app']['id'] + '.ast'
         args.run = True
+    elif args.command == 'deploy' and args.hardware:
+        import aster_board
+
+        target = aster_board.get_hardware(args.hardware, args.target)['id']
     else:
         target = args.target if args.command == 'verify' else target_for(args.target)
     package = args.package.resolve()
@@ -462,6 +469,8 @@ def main(argv=None):
             '--console',
             args.console,
         ]
+        if args.hardware:
+            command += ['--hardware', args.hardware]
         if args.run:
             command.append('--run')
     return subprocess.call(command)

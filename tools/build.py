@@ -52,12 +52,14 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import tempfile
 import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aster_board  # noqa: E402
 from runtime_paths import sdk_root, output_root
+from verify_ast import LIFECYCLE_EXPORTS, REQUIRED_EXPORTS
 
 SDK_ROOT = sdk_root()
 LIB_DIR = SDK_ROOT / "lib" / "aster"
@@ -85,16 +87,6 @@ WAMRC_BUILD_HINT = (
 # --aot-target defaults to the selected board preset's backend. Both used to be
 # duplicated here; see that map for why a silent fallback was the wrong answer.
 
-LIFECYCLE_EXPORTS = [
-    "aster_app_init",
-    "aster_app_start",
-    "aster_app_pause",
-    "aster_app_resume",
-    "aster_app_stop",
-    "aster_app_destroy",
-    "aster_app_event",
-]
-
 VALID_CAPS = frozenset(aster_board.API["feature_bits"])
 VALID_CATEGORIES = {"game", "tool", "system"}
 # The spellings live in aster_board.ORIENTATIONS -- one copy, shared with
@@ -105,6 +97,20 @@ VALID_ORIENTATIONS = aster_board.ORIENTATIONS
 
 
 # ---------- toolchain discovery (env -> repo-bundled -> /opt -> PATH) ----------
+
+def _linux_tool_alias(path: Path) -> Path:
+    """Recognize the two WASI SDK aliases stored as text by a Windows checkout."""
+    if (_platform.system() != "Linux" or path.is_symlink() or not path.is_file()
+            or path.stat().st_size > 32):
+        return path
+    raw = path.read_bytes().strip()
+    if ((path.name == "clang" and re.fullmatch(rb"clang-[0-9]+", raw)) or
+            (path.name == "wasm-ld" and raw == b"lld")):
+        tool = path.with_name(raw.decode("ascii"))
+        if tool.is_file() and os.access(tool, os.X_OK):
+            return tool
+    return path
+
 
 def find_clang() -> Path:
     env = os.environ.get("ASTER_WASI_SDK")
@@ -118,7 +124,7 @@ def find_clang() -> Path:
     cands.append(Path("/opt/wasi-sdk/bin/clang"))
     for c in cands:
         if c.is_file():
-            return c
+            return _linux_tool_alias(c)
     which = shutil.which("clang")
     if which:
         return Path(which)
@@ -408,7 +414,7 @@ def build_wasm(app: App, obj_dir: Path, wasm_path: Path) -> None:
             # the event itself. Reserve a fixed event slot in this case.
             ldflags.append("-Wl,--export=__aster_event_slot")
     for e in LIFECYCLE_EXPORTS:
-        if e == "aster_app_init":
+        if e in REQUIRED_EXPORTS:
             ldflags.append(f"-Wl,--export={e}")
         else:
             ldflags.append(f"-Wl,--export-if-defined={e}")
@@ -416,7 +422,17 @@ def build_wasm(app: App, obj_dir: Path, wasm_path: Path) -> None:
         ldflags.append(f"-Wl,--export={app.entry}")
     ldflags += ["-o", str(wasm_path)] + [str(o) for o in objects]
     ldflags += app.extra_ldflags
-    run(ldflags, "link", cwd=app.dir)
+    linker = clang.parent / "wasm-ld"
+    resolved = _linux_tool_alias(linker)
+    if resolved == linker:
+        run(ldflags, "link", cwd=app.dir)
+    else:
+        # lld selects its driver by argv[0]. Keep the alias on the native
+        # Linux filesystem and leave the shared checkout unchanged.
+        with tempfile.TemporaryDirectory(prefix="aster-wasm-ld-") as directory:
+            alias = Path(directory) / "wasm-ld"
+            alias.symlink_to(resolved.resolve())
+            run([*ldflags, f"-fuse-ld={alias}"], "link", cwd=app.dir)
 
     # verify every required export really landed
     nm = clang.parent / ("llvm-nm.exe" if os.name == "nt" else "llvm-nm")
@@ -427,7 +443,7 @@ def build_wasm(app: App, obj_dir: Path, wasm_path: Path) -> None:
             parts = line.split()
             if len(parts) >= 3 and parts[1] in ("T", "E"):
                 exported.add(parts[2])
-        missing = [e for e in ("aster_app_init", "aster_app_event") if e not in exported]
+        missing = [e for e in REQUIRED_EXPORTS if e not in exported]
         if missing:
             sys.exit(f"error: wasm missing required exports: {missing}")
 

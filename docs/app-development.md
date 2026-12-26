@@ -375,7 +375,9 @@ void aster_app_destroy(void);
 
 `aster_app_set_framerate(fps)`：0 使用默认 30，大于 60 被限为 60。慢任务不能靠提高 FPS 解决；每次回调应尽快返回。相机采集、录音、文件解码是明确会阻塞的接口，安排在用户触发时调用并提供状态反馈，不逐帧调用。
 
-定时器示例（在 init 创建，在 event 处理，在 stop/destroy 销毁）：
+定时器周期为 1 到 86,400,000 毫秒，`repeat` 取 0 或 1。每个实例最多同时持有 8 个定时器。漏掉多个周期时只投递一次，后续触发时间沿用原周期。单次定时器触发后仍占用一个句柄，使用完请调用 `aster_timer_destroy`。回调内可销毁当前定时器，再创建一个新的定时器。旧句柄不能用于新对象。
+
+下面的示例在 init 创建定时器，在 event 处理，在 stop 或 destroy 销毁。
 
 ```c
 static aster_handle_t tick;

@@ -47,8 +47,8 @@ aster-device.exe flash C:\work\merged-firmware.bin --port <串口> --address 0x0
 ```
 
 `build-deploy` 先本机编译，再经 USB 串口传输并安装 APP。没有显式指定数据串口时，
-工具枚举 Windows COM 口并用 `ASTERPING` 识别文件服务；控制台也可自动探测。
-探测回复包含 `serial=shared` 时，同一个串口即可传包、安装和运行。上传前关闭占用该口的监视器。固件烧录使用 esptool，必须显式提供
+工具枚举 Windows COM 口并用 `ASTERPING` 检查设备板型、架构和包所需能力。可用 `--hardware osptek-p4` 限定板型，有多个匹配设备时请指定 `--port`。
+探测回复包含 `serial=shared` 时，工具在同一连接上传包、安装和运行。双串口设备请参考[串口传输](serial-console-transfer.md)。上传前关闭占用该口的监视器。固件烧录使用 esptool，必须显式提供
 烧录串口；`flash` 默认按 ESP32-S3 的合并镜像从 `0x0` 写入，可用 `--address`
 覆盖镜像偏移。`debug` 监视串口日志，也可输入 shell 命令；`shell` 发送单条控制台命令。
 目前不包含源码级 GDB 调试。

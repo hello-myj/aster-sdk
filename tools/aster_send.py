@@ -26,6 +26,7 @@ import serial
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aster_board  # noqa: E402
+from target_checks import validate_device  # noqa: E402
 
 
 class RetryError(Exception):
@@ -105,42 +106,56 @@ def _probe(s):
     return None
 
 
-def find_port(prefer=None, brd=None):
-    """Return (port, pong), preferring a shell with shared file service.
-
-    Which device that is is a MODEL fact -- the reference board serves files
-    on its native USB-Serial-JTAG (a ttyACM), but a board that puts the file
-    service on a UART bridge or names it differently declares another glob in
-    aster_board.MODELS. That glob used to be a literal here while the registry's
-    docstring promised an ASTER_CDC override that no code read; now there is one
-    copy of it and the override works (both are applied in aster_board.get()).
-    Callers pass the model they already resolved (brd), so `--board` selects
-    the data channel the same way it selects the console -- resolving the
-    console from one model and the data port from another is how a selection
-    story ends up half-applied. The name is never trusted: every candidate is
-    probed with ASTERPING.
-    """
+def find_port(prefer=None, brd=None, *, manifest=None, console_for=None):
+    """Select a compatible endpoint before writing anything beyond ASTERPING."""
     brd = brd or aster_board.get(None)
-    cands = ([prefer] if prefer and prefer != "auto" else [])
-    if not cands:
-        if os.name == "nt":
-            from serial.tools import list_ports
-            cands = [port.device for port in list_ports.comports()]
-        else:
-            cands = [brd["console"]] + sorted(glob.glob(brd["data"]["glob"]))
-    fallback = (None, None)
-    for p in dict.fromkeys(cands):
+    data_port, previous = console_for or (None, None)
+    explicit = prefer and prefer != "auto"
+    if explicit:
+        cands = [prefer]
+    elif console_for or os.name == "nt" or not (brd["console"] or brd["data"]["glob"]):
+        from serial.tools import list_ports
+        cands = [port.device for port in list_ports.comports()]
+    else:
+        cands = [brd["console"]] + sorted(glob.glob(brd["data"]["glob"]))
+    matches, shared = [], []
+    boards = set()
+    rejected = None
+    for p in dict.fromkeys(filter(None, cands)):
+        if data_port and p.casefold() == data_port.casefold():
+            continue
         try:
             with open_serial(p, timeout=0.5, write_timeout=3) as s:
                 pong = _probe(s)
-                if pong:
-                    if "serial=shared" in pong or (prefer and prefer != "auto"):
-                        return p, pong
-                    if fallback[0] is None:
-                        fallback = (p, pong)
-        except Exception:
+        except (OSError, ValueError):
+            if explicit:
+                raise
             continue
-    return fallback
+        if not pong:
+            continue
+        try:
+            fields = validate_device(pong, brd, manifest=manifest, previous=previous)
+        except ValueError as error:
+            if explicit:
+                raise
+            rejected = error
+            continue
+        boards.add(fields.get("board"))
+        if fields.get("serial") == "shared":
+            shared.append((p, pong))
+        else:
+            matches.append((p, pong))
+    if console_for:
+        if len(shared) != 1:
+            raise ValueError("expected one matching serial=shared shell, specify --console")
+        return shared[0]
+    eligible = shared or matches
+    if len(eligible) > 1 or len(boards) > 1:
+        raise ValueError("multiple compatible devices, select --port: " +
+                         ", ".join(p for p, _ in shared + matches))
+    if not eligible and rejected:
+        raise rejected
+    return eligible[0] if eligible else (None, None)
 
 
 def _token(s, tmo):
@@ -160,7 +175,8 @@ def _token(s, tmo):
 
 
 def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
-              wait=None, ack_tmo=30, target=None, connection=None):
+              wait=None, ack_tmo=30, target=None, connection=None, *,
+              manifest=None, previous=None, data=None):
     """Push one file with stop-and-wait flow control + crc32 + resume.
 
     ASTERFS 3: the device answers the PUT header with a go-token "ACK <off>",
@@ -170,7 +186,8 @@ def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
     mid-stream keeps <n> durable bytes in <remote>.part; we re-PUT from n.
     "ERR retry" (crc mismatch) means the .part was dropped -> restart at 0.
     """
-    data = Path(local).read_bytes()
+    if data is None:
+        data = Path(local).read_bytes()
     if remote is None:
         remote = "/SD:/" + os.path.basename(local)
     n = len(data)
@@ -188,17 +205,19 @@ def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
     last = ""
     with (nullcontext(connection) if connection is not None else
           open_serial(port, timeout=0.5, write_timeout=10)) as s:
-        pong = _probe(s)
-        if target is not None:
-            from target_checks import validate_device
-            validate_device(pong or "", target)
-        if not pong:
-            raise RuntimeError(f"{port} not answering ASTERPING")
-        # Give the USB CDC service time to finish its PONG before ASTERPUT.
-        time.sleep(0.5)
         for _step in range(hard_cap):
-            if _step:
-                time.sleep(0.5)
+            # RESUME and retry start another PUT. Recheck the same device
+            # before each header, while keeping the original link open.
+            pong = _probe(s)
+            if not pong:
+                raise RuntimeError(f"{port} not answering ASTERPING")
+            if target is not None:
+                fields = validate_device(pong, target, manifest=manifest, previous=previous)
+                if previous and fields.get("serial") != previous.get("serial"):
+                    raise ValueError("device transport changed between probes")
+                previous = fields
+            # Give the USB CDC service time to finish its PONG before ASTERPUT.
+            time.sleep(0.5)
             s.reset_input_buffer()
             s.write(f"ASTERPUT {remote} {n} {crc:08x} {resume_from}\n".encode())
             s.flush()
@@ -286,27 +305,32 @@ def main():
     ap.add_argument("local", nargs="?")
     ap.add_argument("remote", nargs="?", default=None)
     ap.add_argument("--port", default="auto")
-    ap.add_argument("--target", required=True)
+    ap.add_argument("--target")
+    ap.add_argument("--hardware")
     ap.add_argument("--ping", action="store_true")
     ap.add_argument("--chunk", type=int, default=512,
                     help="(fixed frame size = device BUF_SZ; ignored)")
     args = ap.parse_args()
-    target = aster_board.get(args.target)
+    target = (aster_board.get_hardware(args.hardware, args.target) if args.hardware
+              else aster_board.get(args.target))
 
     if args.ping or not args.local:
         port, pong = find_port(args.port, brd=target)
         print(f"{port}: {pong}" if port
-              else f"no ASTER file service on {aster_board.data_glob(args.target)}")
+              else "no compatible ASTER file service")
         return 0 if port else 2
 
     port = args.port
+    previous = None
     if port == "auto":
         port, pong = find_port(brd=target)
         if not port:
             print("no file service found", file=sys.stderr)
             return 2
         print(f"port {port}: {pong}")
-    reply = send_file(port, args.local, args.remote, chunk=args.chunk, target=target)
+        previous = validate_device(pong, target)
+    reply = send_file(port, args.local, args.remote, chunk=args.chunk, target=target,
+                      previous=previous)
     print(f"{args.remote or ''} -> {reply}")
     return 0 if reply == "OK" else 1
 

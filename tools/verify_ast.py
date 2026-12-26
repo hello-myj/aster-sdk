@@ -25,8 +25,17 @@ SDK_ROOT = sdk_root()
 CONTRACT = json.loads((SDK_ROOT / "contract" / "api.json").read_text())
 DOMAIN_IMPORTS = frozenset(CONTRACT.get("domains", {}))
 
-REQUIRED_EXPORTS = ["aster_app_init", "aster_app_start", "aster_app_stop",
-                    "aster_app_event"]
+# Keep linker flags and both package validation paths on the same contract.
+REQUIRED_EXPORTS = ("aster_app_init", "aster_app_event")
+LIFECYCLE_EXPORTS = {
+    "aster_app_init": (b"", b"\x7f"),
+    "aster_app_start": (b"", b""),
+    "aster_app_pause": (b"", b""),
+    "aster_app_resume": (b"", b""),
+    "aster_app_stop": (b"", b""),
+    "aster_app_destroy": (b"", b""),
+    "aster_app_event": (b"\x7f", b""),
+}
 
 def expected_aot_id(board=None) -> int:
     """The AOT target id `board`'s firmware will accept, as a number.
@@ -75,7 +84,7 @@ def wasm_sections(b):
 
 
 def wasm_function_types(payload):
-    """Read the wasm32 function types referenced by imported functions."""
+    """Read wasm32 function types for the import and lifecycle checks."""
     count, pos = uleb(payload, 0)
     types = []
     for _ in range(count):
@@ -106,7 +115,7 @@ def wasm_io_symbols(wasm):
             _, j = uleb(payload, j)
         return j
 
-    imports, exports = [], []
+    imports, exports, functions = [], [], []
     types = None
     for sid, payload in wasm_sections(wasm):
         if sid == 1:
@@ -124,6 +133,7 @@ def wasm_io_symbols(wasm):
                 if kind == 0:      # func
                     index, j = uleb(payload, j)
                     assert types is not None and index < len(types), "invalid wasm import type index"
+                    functions.append(types[index])
                     if mod == "env" and nm in DOMAIN_IMPORTS:
                         assert CONTRACT["signatures"].get(nm) == "(iiiiii)i", f"SDK signature for {nm}"
                         assert types[index] == (b"\x7f" * 6, b"\x7f"), (
@@ -141,6 +151,13 @@ def wasm_io_symbols(wasm):
                 assert j <= len(payload), "truncated wasm import descriptor"
                 imports.append((mod, nm, kind))
             assert j == len(payload), "invalid wasm import section length"
+        elif sid == 3:  # Imported functions precede defined ones in the function index space.
+            count, j = uleb(payload, 0)
+            for _ in range(count):
+                index, j = uleb(payload, j)
+                assert types is not None and index < len(types), "invalid wasm function type index"
+                functions.append(types[index])
+            assert j == len(payload), "invalid wasm function section length"
         elif sid == 8:
             raise AssertionError("WASM start section runs before the application watchdog")
         elif sid == 7:  # export
@@ -152,8 +169,11 @@ def wasm_io_symbols(wasm):
                 assert payload[j] <= 4, "unsupported wasm export kind"
                 if payload[j] == 0 and name in ("__post_instantiate", "__wasm_call_ctors"):
                     raise AssertionError(f"implicit initializer {name} must run under aster_app_init")
-                j += 1
-                _, j = uleb(payload, j)
+                kind = payload[j]
+                index, j = uleb(payload, j + 1)
+                if name in LIFECYCLE_EXPORTS:
+                    assert kind == 0 and index < len(functions), f"{name} must be a function"
+                    assert functions[index] == LIFECYCLE_EXPORTS[name], f"invalid {name} signature"
                 exports.append(name)
             assert j == len(payload), "invalid wasm export section length"
     return imports, exports
@@ -191,10 +211,13 @@ def validate_wasm(wasm, target):
     return imports, exports
 
 
-def check(path, pub_pem=None, board=None):
+def check(path, pub_pem=None, board=None, *, data=None):
+    """Check a file or the immutable package bytes held by a deployment."""
     if not __debug__:
         raise RuntimeError("Package verification requires Python without -O")
-    b = Path(path).read_bytes()
+    if data is not None and not isinstance(data, bytes):
+        raise TypeError("package data must be bytes")
+    b = Path(path).read_bytes() if data is None else data
     assert b[0:4] == b"ASTP", "magic"
     fmt_ver, hdr_size = struct.unpack_from("<HH", b, 4)
     assert fmt_ver == 1 and hdr_size in (64, 72), f"ver/size {fmt_ver}/{hdr_size}"
