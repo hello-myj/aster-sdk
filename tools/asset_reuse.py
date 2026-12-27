@@ -20,6 +20,27 @@ def supported(fields):
             and fields.get('drop') == 'crc32' and fields.get('reuse') == '1')
 
 
+def has_source(app_id, reply):
+    """Avoid uploading the program twice on first install or a flat layout."""
+    results = re.findall(r'(?m)^APP command result=(-?\d+)\r?$', reply)
+    info = [line for line in reply.splitlines() if line.startswith('APP info ')]
+    if results == ['-6'] and not info:  # ASTER_ENOENT
+        return False
+    if results != ['0'] or len(info) != 1:
+        raise RuntimeError('unconfirmed application inventory; no package sent')
+    # Private builds may use labels such as "1.0 beta". The firmware's
+    # version[24] is descriptive and must not hide a second protocol field.
+    match = re.fullmatch(
+        r'APP info id=(?P<id>\S+) version=(?P<version>[^\x00-\x1f\x7f]{0,23}) '
+        r'slot=(?P<slot>-1|0|1) abi_compatible=[01] aot=[01] '
+        r'state=(?P<state>[0-3]) permissions=0x[0-9a-fA-F]+ launch_check=-?\d+', info[0])
+    if not match or match['id'] != app_id or re.search(r' \w+=', match['version']):
+        raise RuntimeError('unexpected application inventory; no package sent')
+    if match['state'] in ('1', '2'):
+        raise RuntimeError('application running or paused; stop it before deployment')
+    return match['slot'] != '-1'
+
+
 def _assets(image):
     """Accept only the unambiguous subset also accepted by the device."""
     if not 72 <= len(image) <= MAX_PACKAGE:

@@ -28,6 +28,8 @@ import windows_device
 P4 = "osptek-p4-st7102"
 S31 = "fakepod-s31"
 S3 = "aster.esp32s3.lckfb"
+INFO = ("APP info id=test.app version=0.9 slot=1 abi_compatible=1 aot=1 state=0 "
+        "permissions=0x00 launch_check=0\r\nAPP command result=0\r\n")
 
 
 def pong(board=P4, caps="3", target="riscv", shared=True):
@@ -102,8 +104,13 @@ class DeviceDeployment(unittest.TestCase):
         stack.enter_context(patch.object(aster.subprocess, "call",
                                          side_effect=lambda cmd: windows_device.main(cmd[1:])))
         self.send_shell = deploy.shell_command
-        self.shell = stack.enter_context(patch.object(deploy, "shell_command", side_effect=[
-            "installed OK\n", "started test.app\n"]))
+        self.shell = Mock(side_effect=["installed OK\n", "started test.app\n"])
+        self.inventory = Mock(return_value=INFO)
+        def answer(port, line, **kwargs):
+            if line.startswith("aster app info "):
+                return self.inventory(port, line, **kwargs)
+            return self.shell(port, line, **kwargs)
+        stack.enter_context(patch.object(deploy, "shell_command", side_effect=answer))
         self.package = self.pack()
 
     def pack(self, boards=(P4,), image=aot(), target="riscv", cpu="riscv", assets=()):
@@ -132,6 +139,7 @@ class DeviceDeployment(unittest.TestCase):
     def no_transfer(self):
         self.assertFalse(self.puts or self.payload)
         self.shell.assert_not_called()
+        self.inventory.assert_not_called()
 
     def asset_image(self):
         return self.pack(assets=[("res/big.bin", b"x" * 12003),
@@ -147,11 +155,66 @@ class DeviceDeployment(unittest.TestCase):
             self.assertEqual(self.deploy("--port", "A", *opts), 0)
             self.assertEqual(self.payload, image)
             self.assertIn("aster app install ", self.shell.call_args.args[1])
+            self.inventory.assert_not_called()
+
+    def test_no_reuse_source_sends_one_normal_package_only(self):
+        image = self.asset_image()
+        peer = pong() + " transfer=packages drop=crc32 reuse=1"
+        for response in ("APP command result=-6\r\n", INFO.replace("slot=1", "slot=-1")):
+            self.replies["A"] = [peer]*5
+            self.inventory.reset_mock()
+            self.inventory.return_value = response
+            self.shell.reset_mock()
+            self.shell.side_effect = ["installed OK\n"]
+            self.puts.clear()
+            self.payload.clear()
+            self.assertEqual(self.deploy("--reuse-assets", "--port", "A"), 0)
+            self.assertEqual(self.payload, image)
+            self.assertEqual(len(self.puts), 1)
+            self.inventory.assert_called_once()
+            self.assertEqual(self.inventory.call_args.args[1], "aster app info test.app")
+            self.assertEqual(self.inventory.call_args.kwargs["attempts"], 1)
+            self.shell.assert_called_once()
+            self.assertIn("aster app install ", self.shell.call_args.args[1])
+
+    def test_slot_probe_accepts_descriptive_version_without_ambiguous_fields(self):
+        for version in ('1.0 beta', '2 开发版', 'v' * 23):
+            with self.subTest(version=version):
+                line = INFO.replace("0.9", version)
+                self.assertTrue(asset_reuse.has_source('test.app', line))
+                self.assertFalse(asset_reuse.has_source('test.app', line.replace("slot=1", "slot=-1")))
+        for version in ('1.0\nalpha', 'x' * 24, 'v2 slot=0', 'v3 id=bad', 'v4 state=0'):
+            with self.subTest(version=version), self.assertRaises(RuntimeError):
+                asset_reuse.has_source('test.app', INFO.replace("0.9", version))
+
+    def test_bad_busy_or_unconfirmed_inventory_never_sends(self):
+        self.asset_image()
+        peer = pong() + " transfer=packages drop=crc32 reuse=1"
+        for info in (INFO.replace("test.app", "test.app.child"), INFO.replace("slot=1", "slot=2"),
+                     INFO.replace("state=0", "state=1"), INFO.replace("state=0", "state=2"),
+                     INFO+INFO, INFO+"APP command result=-6\n", "", "APP command result=-7\n",
+                     TimeoutError("lost inventory")):
+            self.replies["A"] = [peer]*3
+            self.inventory.side_effect = [info]
+            with self.subTest(info=info), self.assertRaises((RuntimeError, TimeoutError)):
+                self.deploy("--reuse-assets", "--port", "A", "--run")
+            self.assertFalse(self.puts or self.payload)
+            self.shell.assert_not_called()
+
+    def test_device_change_after_inventory_stops_before_first_byte(self):
+        self.asset_image()
+        peer = pong() + " transfer=packages drop=crc32 reuse=1"
+        self.replies["A"] = [peer]*3 + [pong(S31)]
+        with self.assertRaises(ValueError):
+            self.deploy("--reuse-assets", "--port", "A")
+        self.inventory.assert_called_once()
+        self.assertFalse(self.puts or self.payload)
+        self.shell.assert_not_called()
 
     def test_asset_reuse_rechecks_resume_and_never_sends_on_changed_transport(self):
         self.asset_image()
         self.retry = True
-        self.replies["A"] = [pong()+" transfer=packages drop=crc32 reuse=1"]*3 + [pong()]
+        self.replies["A"] = [pong()+" transfer=packages drop=crc32 reuse=1"]*4 + [pong()]
         with self.assertRaisesRegex(ValueError, "transport changed"):
             self.deploy("--reuse-assets", "--port", "A")
         self.assertEqual(len(self.puts), 1)
@@ -165,7 +228,7 @@ class DeviceDeployment(unittest.TestCase):
         self.assertEqual(packet[24:56], hashlib.sha256(image).digest())
         digest = hashlib.sha256(packet).hexdigest()
         remote = f"/SD:/aster/install/{digest[:24]}.ast"
-        self.replies["A"] = [pong()+" transfer=packages drop=crc32 reuse=1"]*6
+        self.replies["A"] = [pong()+" transfer=packages drop=crc32 reuse=1"]*7
         self.shell.side_effect = [f"reuse {digest[:24]} ok\ninstalled OK\n", "DROP 0\n", "started test.app\n"]
         self.assertEqual(self.deploy("--reuse-assets", "--port", "A", "--run"), 0)
         self.assertEqual(self.payload, packet)
@@ -248,7 +311,7 @@ class DeviceDeployment(unittest.TestCase):
         for failure, run in [("DROP -7\n", True), (RuntimeError("lost echo"), False),
                              (TimeoutError(), True), (OSError("disconnected"), False)]:
             with self.subTest(failure=failure), contextlib.redirect_stderr(io.StringIO()) as warning:
-                self.replies["A"] = [peer]*(6 if run else 5)
+                self.replies["A"] = [peer]*(7 if run else 6)
                 self.shell.reset_mock()
                 self.shell.side_effect = [f"reuse {token} ok\ninstalled OK\n", failure, "started test.app\n"]
                 args = ["--run"] if run else []
@@ -266,7 +329,7 @@ class DeviceDeployment(unittest.TestCase):
             with self.subTest(phase=phase):
                 self.shell.reset_mock()
                 changed = pong() if phase == "transport" else pong(S31)
-                self.replies["A"] = [peer]*(4 if phase == "cleanup" else 5) + [changed, peer]
+                self.replies["A"] = [peer]*(5 if phase == "cleanup" else 6) + [changed, peer]
                 drop = TimeoutError() if phase.endswith("timeout") else "DROP 0\n"
                 self.shell.side_effect = [f"reuse {token} ok\ninstalled OK\n", drop]
                 with self.assertRaisesRegex(ValueError, "start skipped|changed"):
@@ -304,7 +367,7 @@ class DeviceDeployment(unittest.TestCase):
 
     def test_old_capability_and_transfer_refusal_never_install_the_candidate(self):
         image = self.asset_image()
-        self.replies["A"] = [pong()+" transfer=packages drop=crc32 reuse=1"] * 3
+        self.replies["A"] = [pong()+" transfer=packages drop=crc32 reuse=1"] * 4
         with patch.object(aster_send, "send_file", side_effect=["ERR -1", "OK"]) as send:
             self.assertEqual(self.deploy("--reuse-assets", "--port", "A"), 0)
         self.assertEqual(send.call_args_list[1].kwargs['data'], image)
@@ -414,7 +477,7 @@ class DeviceDeployment(unittest.TestCase):
                        ["ACK 0", "ACK 0"], ["ACK 0", "ACK 513"], ["ACK 0", "OK"],
                        acks + [None], acks + [f"ACK {size}"]):
             with self.subTest(tokens=tokens), patch.object(aster_send, "_token", side_effect=tokens):
-                self.replies["A"] = [peer]*3
+                self.replies["A"] = [peer]*4
                 self.puts.clear()
                 self.payload.clear()
                 with self.assertRaisesRegex((RuntimeError, TimeoutError), "ASTERPUT"):

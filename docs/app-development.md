@@ -707,7 +707,9 @@ SDK 自带 `apps/imucube`：30 FPS 六轴采样、彩色 3D 立方体、重力�
 
 `aster_system_get_info()` 查询设备身份，调用方式见[设备身份与延迟安装](#设备身份与延迟安装)。
 
-应用管理需要 `appmgr` 权限。`count` 返回安装数，`list` 用 `aster_app_info_t` version=2 获取 ID、名称、状态、分类和图标信息。`start` 先结束当前应用再启动目标，不能启动自己。`uninstall` 只移除目标程序，保留私有数据，不能卸载自己或处于运行、暂停状态的应用。清除私有数据由用户在系统桌面二次确认，或由维护人员使用串口命令 `aster app uninstall <id> --purge-data`。
+应用管理需要 `appmgr` 权限。`count` 返回安装数，`list` 用 `aster_app_info_t` version=2 获取 ID、名称、状态、分类和图标信息。`start` 先结束当前应用再启动目标，不能启动自己。`uninstall` 只移除目标程序，保留私有数据，不能卸载自己或处于运行、暂停状态的应用。
+
+在提供「管理应用」的固件上，用户可长按已安装的应用并选择「清除数据…」，确认后保留程序，仅清理存档、缓存和键值。对应的可信串口命令为 `aster app clear-data <id>`。若还要删除程序，使用 `aster app uninstall <id> --purge-data`。应用内的 CLI 和 WASM 接口不能执行这两项清理。共享文件不会被删除。早期 5.0 固件可能只提供卸载选项，请先核对设备提供的命令。
 
 当前 ABI 为 5.0.0。TCP/UDP 见第 15 节，HTTP/HTTPS 见第 16 节，MP3 流见第 17 节，MQTT 见第 18 节，WebSocket 见第 19 节。应用继续调用原来的函数名，SDK 转到 `aster_net_*`。网络句柄状态变化通过 `ASTER_EVENT_SYS` / `ASTER_SYS_NET_STATE` 通知，见第 5 节。DNS 在连接或发送时解析。Wi-Fi 仍使用 `wifi` 能力和权限。
 

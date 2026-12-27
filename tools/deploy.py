@@ -89,13 +89,17 @@ def installation_error(response):
     return reason
 
 
-def try_reuse(image, send, command, *, run=False):
+def try_reuse(image, send, command, *, app_id, run=False):
     """Retry once with the requested literals. Never retry an ambiguous commit."""
     mask = sent = 0
     for attempt in range(2):
         payload = asset_reuse.packet(image, mask)
         if not payload or sent + len(payload) >= len(image):
             return None
+        if not attempt:
+            info = command(f"aster app info {app_id}", reuse=True, timeout=15)
+            if not asset_reuse.has_source(app_id, info):
+                return None
         sent += len(payload)
         digest = hashlib.sha256(payload).hexdigest()
         token = digest[:24]
@@ -202,7 +206,7 @@ def main(argv=None):
 
         response = None
         if args.reuse_assets and asset_reuse.supported(selected):
-            response = try_reuse(image, send, command, run=args.run)
+            response = try_reuse(image, send, command, app_id=manifest["id"], run=args.run)
         reused = response is not None
         if not reused:
             reply = send(remote, image)
