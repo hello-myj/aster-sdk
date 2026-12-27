@@ -1,23 +1,22 @@
-# Aster SDK 5.0.1
+# Aster SDK 5.0.2
 
-本版面向 Windows x64 和 Linux x64，包含 RISC-V 与 Xtensa AOT 编译工具。**应用 ABI 仍为 5.0.0。** 由 SDK 5.0.0 构建的应用可以继续使用。升级 SDK 无需改写应用清单里的 `abi` 和 `abi_min`。
+本次同步 Windows x64 和 Linux x64 开发包中的手册、开发 Skill、模板和示例。**ABI 保持 5.0.0。** 已用 SDK 5.0.0 或 5.0.1 编译的 ABI 5 应用可以继续使用，无需为本次文档更新重新烧录固件。
 
-## 相比 5.0.0 的改动
+## 改动和优化
 
-- **直接获取开发板固件。** 开发包固定了[三款 5.0.0 完整镜像](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0) 的版本、大小、主下载地址、备用地址和 SHA256。用 `aster firmware list` 查询，用 `aster firmware download --board lckfb-s3 --output images` 下载。普通应用构建无需联网获取固件。
-- **统一板名。** P4C5 可用 `osptek-p4` 或 `osptek-p4-st7102`，立创 S3 可用 `lckfb-s3` 或 `aster.esp32s3.lckfb`，FAKE POD 使用 `fakepod-s31`。SDK 检查板型和芯片是否一致，避免按 CPU 架构误选镜像。
-- **减少磁盘读写。** 下载时分块计算 SHA256，超出公布大小立即中止。校验通过后才把独立临时文件移入缓存。主源失败可尝试备用源，校验失败保留原缓存文件。
-- **支持本地模拟器。** 将 `ASTER_SIM_ROOT` 指向[匹配的模拟器源码](https://github.com/hello-myj/aster-sim/tree/fd04d322ab03a30a9b6b9460622ce92d115fd5c6)。按模拟器说明准备依赖和桌面核心后执行 `aster sim --help`。启动前检查 ABI。本版不附带桌面模拟器二进制。
-- **独立的工具版本号。** 发行文件名和三个 CLI 的 `--version` 标明 SDK 版本。自动化脚本可从 `--version-json` 分别读取 `sdk_version` 和 `abi`。混用不同版本的工具会提示更换成套开发包。
+- [开发 Skill](https://github.com/hello-myj/aster-sdk/blob/sdk-v5.0.2/.agents/skills/aster-app-development/SKILL.md) 与 [APP 开发手册](https://github.com/hello-myj/aster-sdk/blob/sdk-v5.0.2/docs/app-development.md) 统一了 CPU 目标、硬件简称、权限声明、模拟器配置、验包和实机验收步骤。补充连续相机、PCM、录音和板型内存限制。
+- 16 个示例与 3 个模板的说明已按工程清单修订。桌面调试使用支持 ABI 5 的模拟器源码和 `ASTER_SIM_ROOT`。立创 S3 的模拟器配置名为 `lckfb-s3`。
+- 统一[固件与离线 SD 包](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0)、商城 0.3.11、[ABI 5 独立源](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json)和本地服务的配置说明。提供 P4C5、立创 S3 与 FAKE POD S31 的固件下载与校验。
+- 在打包前检查示例和模板的最低 ABI、开发 Skill 标明的 SDK 版本及过时的模拟器参数。发行包解压后再次逐文件核对文档，避免仓库已更新而安装包仍带旧内容。
 
-## 安装与升级
+## 升级
 
-核对本页的 `SHA256SUMS.txt`，完整解压到新目录。Windows 自带运行环境，执行 `.\aster.exe --version`。Linux 需要 Python 3.12，执行 `./aster --version`。确认输出包含 `Aster SDK 5.0.1 ABI 5.0.0`。
+对照此页的 `SHA256SUMS.txt` 核对归档，完整解压到新目录。Windows 运行 `.\aster.exe --version`，Linux 使用 Python 3.12 并运行 `./aster --version`。输出应包含 `Aster SDK 5.0.2 ABI 5.0.0`。离线手册位于 `docs/`，Skill 位于 `.agents/skills/aster-app-development/SKILL.md`，复制时请保留隐藏目录。
 
-从 ABI 4.x 迁移时，应用需从源码重编。ABI 5 使用系统、图形、存储、硬件、音视频、网络六个 WASM 入口。应用按架构构建，固件按具体板型选择。完整镜像从 `0x0` 写入，刷写前核对端口、芯片修订和板型并保存重要数据。
+[5.0.1 的安装包和校验值](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.1)原样保留。若从 ABI 4.x 迁移，请按[服务域迁移说明](https://github.com/hello-myj/aster-sdk/blob/sdk-v5.0.2/docs/services.md)重新编译应用和相关库。
 
-## 验证范围
+## 验证
 
-SDK 回归 214 项通过。两个发行包均已解压核验工具链和契约文件，分别构建了 RISC-V 和 Xtensa 示例。三种固件均通过镜像与板型检查，P4C5 和立创 S3 另有实机验证。FAKE POD S31 本轮仅离线验证。
+216 项 SDK 测试通过。两套发行包各核对了 42 份文档、42 项契约文件和两种 AOT 后端，并分别构建和验包 4 个独立工程。两包开发 Skill 的 SHA256 均为 `c320c8920a4971cc44b06bef14caadf141556c0d82810196201186ed7fd643c1`。
 
-[SDK 源码](https://github.com/hello-myj/aster-sdk/tree/a6c5dcaab9177c67c6e9a616991c2e3a85c0a19f) · [开发包说明](https://github.com/hello-myj/aster-sdk/blob/sdk-v5.0.1/docs/使用说明.md) · [开发板和模拟器](https://github.com/hello-myj/aster-sdk/blob/sdk-v5.0.1/docs/development-kit.md) · [空卡离线安装](https://github.com/hello-myj/aster-firmware/releases/download/firmware-v5.0.0/SD-OFFLINE.md)
+[源码提交](https://github.com/hello-myj/aster-sdk/tree/49dcd2582f1021c15b80be6fcec054e5b601bd1f) · [使用说明](https://github.com/hello-myj/aster-sdk/blob/sdk-v5.0.2/docs/使用说明.md) · [开发板和模拟器](https://github.com/hello-myj/aster-sdk/blob/sdk-v5.0.2/docs/development-kit.md)
