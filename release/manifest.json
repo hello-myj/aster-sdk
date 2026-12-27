@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "abi": "4.7.0",
-  "tag": "sdk-v4.7.0",
-  "source_revision": "665918a6f43c43295b8134a3adf05e385c3e517d",
+  "abi": "5.0.0",
+  "tag": "sdk-v5.0.0",
+  "source_revision": "e119482edbc427378a69b1b2b91c529c899f88a0",
   "assets": [
     {
-      "file": "aster-sdk-4.7.0-linux-x64-ddae4485ba9c.tar.gz",
-      "bytes": 107930755,
-      "sha256": "cd80f99846c5c9328f86e4d5f7523eadb861f9d11200637a6c80ed21d4ca942b",
-      "url": "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/cd80f99846c5c9328f86e4d5f7523eadb861f9d11200637a6c80ed21d4ca942b/aster-sdk-4.7.0-linux-x64-ddae4485ba9c.tar.gz"
+      "file": "aster-sdk-5.0.0-linux-x64-standalone-35d192d29738.tar.gz",
+      "bytes": 107998259,
+      "sha256": "0f971e0cacf0c88f161ae666a279556a70d6fb2ba713840460f162fe13cc830e",
+      "url": "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/0f971e0cacf0c88f161ae666a279556a70d6fb2ba713840460f162fe13cc830e/aster-sdk-5.0.0-linux-x64-standalone-35d192d29738.tar.gz"
     },
     {
-      "file": "aster-sdk-4.7.0-windows-x64-ddae4485ba9c.zip",
-      "bytes": 119822578,
-      "sha256": "afba1951ed867822c9ceb0a066bb5509de487c9de73c79293956dde15832f46e",
-      "url": "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/afba1951ed867822c9ceb0a066bb5509de487c9de73c79293956dde15832f46e/aster-sdk-4.7.0-windows-x64-ddae4485ba9c.zip"
+      "file": "aster-sdk-5.0.0-windows-x64-standalone-35d192d29738.zip",
+      "bytes": 119877416,
+      "sha256": "37d4cb3e9ffce6bcd89be704927aec419ad96a4eff353c8ecb13e826e264e31f",
+      "url": "https://aster-releases.obs.cn-south-1.myhuaweicloud.com/artifacts/37d4cb3e9ffce6bcd89be704927aec419ad96a4eff353c8ecb13e826e264e31f/aster-sdk-5.0.0-windows-x64-standalone-35d192d29738.zip"
     }
   ]
 }
