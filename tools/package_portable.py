@@ -469,7 +469,7 @@ def package(platform, args):
             raise ValueError('SDK source changed during packaging; rerun against a stable snapshot')
         args.output.mkdir(parents=True, exist_ok=True)
         variant = '-standalone' if args.sdk_only else ''
-        name = f'aster-sdk-{identity["abi"]}-{platform}-x64{variant}-{identity["build_id"][:12]}'
+        name = f'aster-sdk-{identity["sdk_version"]}-{platform}-x64{variant}-{identity["build_id"][:12]}'
         if platform == 'windows':
             staging = str(args.output / (name + '.partial.zip'))
             with zipfile.ZipFile(staging, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as archive:

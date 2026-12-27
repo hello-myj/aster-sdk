@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import zipfile
 from pathlib import Path
+from release_identity import source_identity
 
 ROOT = Path(__file__).resolve().parents[1]
 EXES = ('aster.exe', 'aster-toolchain.exe', 'aster-device.exe')
@@ -24,7 +25,7 @@ def assemble(root, executables, output):
     for name in ('docs/app-development.md', '.agents/skills/aster-app-development/SKILL.md'):
         if not (root / name).is_file():
             raise ValueError('Missing development reference: ' + name)
-    abi = json.loads((root / 'contract/lock.json').read_text(encoding='utf-8'))['abi']
+    info = source_identity(root)
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='aster-sdk-release-') as directory:
         sdk = Path(directory) / 'aster-sdk'
@@ -41,13 +42,12 @@ def assemble(root, executables, output):
         sums = {p.relative_to(sdk).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                 for p in sorted(sdk.rglob('*')) if p.is_file()}
         build_id = hashlib.sha256(json.dumps(sums, sort_keys=True).encode()).hexdigest()
-        info = {'schema': 1, 'product': 'aster', 'abi': abi, 'host': 'windows-x64',
-                'build_id': build_id, 'serial': {'shared_shell': True, 'protocol': 'ASTERFS 3',
-                                              'legacy_dual_port': True}}
+        info.update(host='windows-x64', build_id=build_id,
+                    serial={'shared_shell': True, 'protocol': 'ASTERFS 3', 'legacy_dual_port': True})
         (sdk / 'release.json').write_text(json.dumps(info, indent=2) + '\n', encoding='utf-8')
         sums['release.json'] = hashlib.sha256((sdk / 'release.json').read_bytes()).hexdigest()
         (sdk / 'SHA256SUMS.txt').write_text(''.join(f'{v}  {k}\n' for k, v in sorted(sums.items())), encoding='utf-8')
-        archive = output / f'aster-sdk-{abi}-windows-x64-serial-{build_id[:12]}.zip'
+        archive = output / f'aster-sdk-{info["sdk_version"]}-windows-x64-serial-{build_id[:12]}.zip'
         temporary = archive.with_suffix('.zip.partial')
         try:
             with zipfile.ZipFile(temporary, 'w', zipfile.ZIP_DEFLATED) as zipped:

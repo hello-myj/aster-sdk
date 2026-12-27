@@ -1,8 +1,10 @@
 # Aster SDK
 
-这是 Aster 应用开发仓库。当前 ABI 为 5.0.0，CPU 目标为 `xtensa`（ESP32-S3）和 `riscv`（ESP32-P4、ESP32-S31）。应用包含 `<aster/aster.h>`，调用 `aster_*` C 接口。SDK 按系统、存储、硬件、图形、媒体和网络六个服务域选择 WASM 入口。应用只需导入实际用到的域。
+[SDK 5.0.1 下载](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.1) · [更新说明](release/NOTES.md) · [开发板固件和模拟器](docs/development-kit.md)
 
-**升级已有工程时，必须从源码重新编译。** 将 `app.toml` 的 `[app]` 更新为 `abi = "5.0.0"`、`abi_min = "5.0"`，清理旧产物并重新生成 WASM、AOT 和安装包。只改版本字段无法更新导入表。运行前确认固件或模拟器支持同一份 ABI 5.0 契约。见[迁移步骤、服务域路由与实时 PCM](docs/services.md)。
+当前 ABI 为 5.0.0，CPU 目标为 `xtensa`（ESP32-S3）和 `riscv`（ESP32-P4、ESP32-S31）。应用包含 `<aster/aster.h>`，调用 `aster_*` C 接口。SDK 按系统、存储、硬件、图形、媒体和网络六个服务域选择 WASM 入口。应用只需导入实际用到的域。
+
+**从 ABI 4.x 迁移时需要重新编译。** SDK 5.0.0 编译的 ABI 5 应用可以继续使用。 将 `app.toml` 的 `[app]` 更新为 `abi = "5.0.0"`、`abi_min = "5.0"`，清理旧产物并重新生成 WASM、AOT 和安装包。只改版本字段无法更新导入表。运行前确认固件或模拟器支持同一份 ABI 5.0 契约。见[迁移步骤、服务域路由与实时 PCM](docs/services.md)。
 
 从[开发包使用说明](docs/使用说明.md)选择源码或便携包，再从 [APP 开发手册](docs/app-development.md)查询接口、权限和最低 ABI。每个示例 README 列出其清单声明的启动条件。
 

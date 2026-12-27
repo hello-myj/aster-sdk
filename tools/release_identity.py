@@ -7,10 +7,13 @@ import sys
 from pathlib import Path
 from runtime_paths import sdk_root
 
+# The SDK can ship fixes without changing the firmware contract.
+SDK_VERSION = '5.0.1'
+
 
 def source_identity(root):
     digest = hashlib.sha256()
-    for folder in ('tools', 'contract', 'targets', 'include', 'lib', 'templates', 'toolchains', 'docs', '.agents', 'apps', 'assets'):
+    for folder in ('tools', 'contract', 'hardware', 'targets', 'include', 'lib', 'templates', 'toolchains', 'docs', '.agents', 'apps', 'assets'):
         # WindowsPath compares case-insensitively; PosixPath does not. Hash the
         # same explicit relative-name ordering on every build/validation host.
         for path in sorted((root / folder).rglob('*'), key=lambda p:p.relative_to(root).as_posix()):
@@ -31,7 +34,7 @@ def source_identity(root):
         commit = 'unknown'
     commit = os.environ.get('ASTER_RELEASE_COMMIT', commit)
     abi = json.loads((root / 'contract/lock.json').read_text(encoding='utf-8'))['abi']
-    return {'schema': 1, 'product': 'aster', 'abi': abi, 'commit': commit,
+    return {'schema': 1, 'product': 'aster', 'sdk_version': SDK_VERSION, 'abi': abi, 'commit': commit,
             'build_id': digest.hexdigest()}
 
 
@@ -48,7 +51,8 @@ def version_requested(argv):
     if argv == ['--version-json']:
         print(json.dumps(info, sort_keys=True))
     else:
-        print(f"Aster SDK ABI {info['abi']} commit {info['commit'][:12]} build {info['build_id'][:16]}")
+        print(f"Aster SDK {info['sdk_version']} ABI {info['abi']} "
+              f"commit {info['commit'][:12]} build {info['build_id'][:16]}")
     return True
 
 
@@ -59,7 +63,7 @@ def check_sibling(path):
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise RuntimeError(f'{path.name}: cannot read build identity; replace all three EXEs from one release') from error
     expected = identity()
-    if any(other.get(k) != expected[k] for k in ('product', 'abi', 'build_id', 'commit')):
+    if any(other.get(k) != expected[k] for k in ('product', 'sdk_version', 'abi', 'build_id', 'commit')):
         raise RuntimeError(f'{path.name}: mixed SDK releases; replace all three EXEs from one release')
 
 

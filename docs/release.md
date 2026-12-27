@@ -4,7 +4,9 @@
 
 发布配置位于 `contract/release-family.json`。组件使用固定 Release URL、提交和 SHA256；本地开发包不需要固件源码。
 
-先发布配套固件镜像和桌面模拟器，再更新组件引用。使用 Python 3.12 在 Linux 构建两种主机包：
+SDK 的发行号由 `tools/release_identity.py` 中的 `SDK_VERSION` 定义。发布补丁版时，保留兼容的 ABI 契约，使用对应的 `sdk-vX.Y.Z` 标签、`sdk_version` 和组件清单。先发布需要绑定的镜像，再更新清单。未绑定的模拟器可通过 `ASTER_SIM_ROOT` 加载。
+
+使用 Python 3.12 在 Linux 构建两种主机包。
 
 ```bash
 bash release.sh --hosts linux-x64,windows-x64

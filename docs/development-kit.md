@@ -1,9 +1,24 @@
-# 配套组件
+# 配套固件和模拟器
 
-当前 ABI 为 5.0.0，见 [SDK 源码契约](../contract/lock.json)。部署前核对设备固件或模拟器实际支持的 ABI，按照[服务迁移指南](services.md)重编应用。
+SDK 5.0.1 的当前 ABI 为 5.0.0。开发包保留[固件 5.0.0](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0) 的地址、文件大小和 SHA256。构建应用无需下载镜像。从 4.x 迁移请参考[服务迁移指南](services.md)。
 
-配套二进制由各自仓库发布，版本、下载地址和 SHA256 固定在 `contract/release-family.json`。核对其中的 `abi` 和 `contract_api_sha256`，确保版本与源码契约一致，摘要与本 SDK 的 `contract/api.json` 一致。若组件尚未匹配，可先用独立 SDK 构建和校验安装包。
+## 选择固件
 
-`aster firmware list` 列出固件。`aster firmware download` 下载。`aster firmware flash` 校验后烧录。`aster sim` 获取桌面模拟器并传递启动参数。下载缓存位于 Windows LocalAppData/Aster/components 或 Linux ~/.cache/Aster/components。
+| 开发板 | `aster firmware` 可用板名 | 应用目标 | 离线 SD 包 |
+| --- | --- | --- | --- |
+| 鱼鹰光电 P4C5，P4 v3.x，ST7102 | `osptek-p4` 或 `osptek-p4-st7102` | `riscv` | `aster-sd-5.0.0-riscv.zip` |
+| FAKE POD NANO PRO，ESP32-S31 | `fakepod-s31` | `riscv` | `aster-sd-5.0.0-riscv.zip` |
+| 立创实战派 ESP32-S3 | `lckfb-s3` 或 `aster.esp32s3.lckfb` | `xtensa` | `aster-sd-5.0.0-xtensa.zip` |
 
-SDK 开发包附带固定版本的组件引用，按需下载配套工具。使用方法见 [开发包使用说明](使用说明.md)。
+1. `aster firmware list` 列出镜像。应用的 CPU 目标可以相同，固件必须对应具体开发板。
+2. `aster firmware download --board lckfb-s3 --output images` 只下载并校验镜像。下载时核对大小和摘要，主源失败时尝试备用源。缺省缓存目录为 Windows 的 `%LOCALAPPDATA%/Aster/components` 或 Linux 的 `~/.cache/Aster/components`。
+3. `aster firmware flash --board lckfb-s3 --port COM12` 在校验后从地址 `0x0` 写入完整镜像。请先核实板型、芯片修订版和实际端口，保存重要数据并保持供电。请勿把应用分区文件当成整机镜像。
+4. 使用空白 FAT32 卡时，可按屏幕提示联网初始化或使用[离线 SD 安装指南](https://github.com/hello-myj/aster-firmware/releases/download/firmware-v5.0.0/SD-OFFLINE.md)。已有应用和存档的卡请勿直接覆盖。
+
+## 使用本地模拟器
+
+此开发包不绑定旧版桌面模拟器。使用[通过 ABI 5 测试的源码](https://github.com/hello-myj/aster-sim/tree/fd04d322ab03a30a9b6b9460622ce92d115fd5c6)，按其说明构建并安装所需的 Node.js、Python 和桌面依赖。将 `ASTER_SIM_ROOT` 设置为受信任的源码目录，例如在 PowerShell 中执行 `$env:ASTER_SIM_ROOT = 'G:\dev\aster-sim'`。Linux 可以执行 `export ASTER_SIM_ROOT="$HOME/dev/aster-sim"`。
+
+执行 `aster sim --help` 检查环境，随后用 `aster sim --profile lckfb-s3 --app path/to/app.ast` 启动。SDK 会先读取模拟器的 `src/sdk-compat.json` 并核对 ABI。指定的本地源码优先于已发布的桌面组件。
+
+[开发包使用说明](使用说明.md) · [配套版本与发布](release.md)

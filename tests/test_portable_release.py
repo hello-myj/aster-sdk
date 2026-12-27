@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import import_contract
 import package_portable
+import release_identity
 import toolchain_catalog
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +90,10 @@ class PortableReleaseTests(unittest.TestCase):
             out.mkdir()
             package_portable.copy_sdk(out, ['xtensa'], 'windows')
             source = package_portable.ROOT
+            info = json.loads((out / 'release.json').read_bytes())
+            self.assertEqual(info['sdk_version'], release_identity.SDK_VERSION)
+            self.assertEqual(info['abi'], json.loads((out / 'contract/lock.json').read_bytes())['abi'])
+            self.assertIn(f'abi = "{info["abi"]}"', (out / 'templates/hello/app.toml').read_text(encoding='utf-8'))
             for name in (
                 'README.md',
                 'docs/app-development.md',
@@ -329,7 +334,7 @@ class PortableReleaseTests(unittest.TestCase):
             (out / 'contract').mkdir()
             (out / 'contract/release-family.json').write_text('{}')
 
-        identity = {'abi': '5.0.0', 'build_id': 'a' * 16}
+        identity = {'sdk_version': '5.0.7', 'abi': '5.0.0', 'build_id': 'a' * 16}
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             args = SimpleNamespace(
@@ -341,11 +346,16 @@ class PortableReleaseTests(unittest.TestCase):
                 patch.object(package_portable, 'toolchain_plan', return_value={}),
                 patch.object(package_portable, 'copy_sdk', side_effect=copy_with_previous_family),
                 patch.object(package_portable, 'windows_package'),
+                patch.object(package_portable, 'linux_package'),
                 patch.object(package_portable, 'stage_development_kit') as stage_kit,
             ):
                 package_portable.package('windows', args)
+                package_portable.package('linux', args)
                 stage_kit.assert_not_called()
             archive, = args.output.glob('*-standalone-*.zip')
+            linux, = args.output.glob('*-standalone-*.tar.gz')
+            self.assertEqual(archive.name, 'aster-sdk-5.0.7-windows-x64-standalone-aaaaaaaaaaaa.zip')
+            self.assertEqual(linux.name, 'aster-sdk-5.0.7-linux-x64-standalone-aaaaaaaaaaaa.tar.gz')
             with zipfile.ZipFile(archive) as bundle:
                 self.assertNotIn('aster-sdk/contract/release-family.json', bundle.namelist())
                 self.assertIn('aster-sdk/toolchain-profile.json', bundle.namelist())

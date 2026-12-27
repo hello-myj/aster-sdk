@@ -1,5 +1,6 @@
 import json
 import hashlib
+import io
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,28 @@ import release_identity as release
 
 
 class ReleaseIdentityTests(unittest.TestCase):
+    def test_source_and_installed_cli_distinguish_sdk_and_abi(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(release, 'sdk_root', return_value=Path(folder)),
+        ):
+            root = Path(folder)
+            (root / 'contract').mkdir()
+            (root / 'contract/lock.json').write_text('{"abi":"5.0.0"}')
+            for name in ('requirements.txt', 'requirements-windows.txt'):
+                (root / name).write_bytes(b'')
+            with patch.object(release, 'SDK_VERSION', '5.0.7'):
+                source = release.identity()
+            self.assertEqual(source['sdk_version'], '5.0.7')
+            self.assertEqual(source['abi'], '5.0.0')
+            (root / 'release.json').write_text(json.dumps(source))
+            with patch('sys.stdout', new_callable=io.StringIO) as output:
+                self.assertTrue(release.version_requested(['--version-json']))
+                self.assertEqual(json.loads(output.getvalue()), source)
+            with patch('sys.stdout', new_callable=io.StringIO) as output:
+                self.assertTrue(release.version_requested(['--version']))
+                self.assertIn('Aster SDK 5.0.7 ABI 5.0.0 ', output.getvalue())
+
     def test_build_id_uses_case_sensitive_relative_name_order(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -66,14 +89,16 @@ class ReleaseIdentityTests(unittest.TestCase):
                 before = after
 
     def test_mixed_or_legacy_executable_rejected(self):
-        expected = {'product': 'aster', 'abi': '3.7.0', 'commit': 'abc', 'build_id': 'new'}
+        expected = {'product': 'aster', 'sdk_version': '5.0.1', 'abi': '5.0.0',
+                    'commit': 'abc', 'build_id': 'new'}
         with (
             patch.object(release, 'identity', return_value=expected),
             patch.object(release.subprocess, 'run') as run,
         ):
-            run.return_value.stdout = json.dumps({**expected, 'build_id': 'old'})
-            with self.assertRaisesRegex(RuntimeError, 'mixed SDK'):
-                release.check_sibling(Path('aster-device.exe'))
+            for mismatch in ({'build_id': 'old'}, {'sdk_version': '5.0.0'}):
+                run.return_value.stdout = json.dumps({**expected, **mismatch})
+                with self.assertRaisesRegex(RuntimeError, 'mixed SDK'):
+                    release.check_sibling(Path('aster-device.exe'))
             run.return_value.stdout = 'legacy help text'
             with self.assertRaisesRegex(RuntimeError, 'cannot read build identity'):
                 release.check_sibling(Path('aster-device.exe'))

@@ -1,4 +1,5 @@
 import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import package_release
+import release_identity
 
 
 class Release(unittest.TestCase):
@@ -20,6 +22,11 @@ class Release(unittest.TestCase):
             archive = package_release.assemble(package_release.ROOT, binaries, root / 'output')
             with zipfile.ZipFile(archive) as zipped:
                 files = {n: zipped.read(n) for n in zipped.namelist()}
+            info = json.loads(files['aster-sdk/release.json'])
+            self.assertEqual(info['sdk_version'], release_identity.SDK_VERSION)
+            self.assertEqual(info['abi'], json.loads(files['aster-sdk/contract/lock.json'])['abi'])
+            self.assertTrue(info['commit'])
+            self.assertTrue(archive.name.startswith(f'aster-sdk-{info["sdk_version"]}-windows-x64-serial-'))
             for name in (
                 'docs/app-development.md',
                 '.agents/skills/aster-app-development/SKILL.md',

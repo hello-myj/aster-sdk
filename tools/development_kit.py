@@ -14,15 +14,22 @@ def stage(root, out, host, cache, bundles=None):
     if not document.is_file():
         return
     family = json.loads(document.read_text())
-    abi = json.loads((root / 'contract/lock.json').read_text())['abi']
+    lock = json.loads((root / 'contract/lock.json').read_text())
+    abi = lock['abi']
     if family.get('schema') == 2:
         if family['abi'] != abi:
             raise ValueError('Development kit ABI differs from SDK')
+        if (family.get('contract_api_sha256') != lock['sha256']['contract/api.json']
+                or hashlib.sha256((root / 'contract/api.json').read_bytes()).hexdigest()
+                != family['contract_api_sha256']):
+            raise ValueError('Development kit public API differs from SDK')
+        info = json.loads((out / 'release.json').read_text())
+        if family['sdk_tag'] != 'sdk-v' + info['sdk_version']:
+            raise ValueError('Development kit version differs from SDK')
         for component in family['components'].values():
             if component['abi'] != abi or len(component['revision']) != 40:
                 raise ValueError('Development kit component identity differs from SDK')
         shutil.copy2(document, out / 'development-kit.json')
-        info = json.loads((out / 'release.json').read_text())
         info['development_kit'] = {
             'family': family['family'],
             'sdk_tag': family['sdk_tag'],
