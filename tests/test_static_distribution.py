@@ -111,16 +111,41 @@ class StaticDistribution(unittest.TestCase):
 
     def test_bucket_origin_addresses(self):
         origin = 'https://aster-releases.obs.cn-south-1.myhuaweicloud.com'
-        channel = self.export(origin=origin)
-        self.assertEqual(channel, origin + '/aster-source.json')
-        plan = json.loads(next(self.output.glob('setup-*-riscv.json')).read_bytes())
-        self.assertEqual(plan['market_url'], channel)
+        channel = self.export(origin=origin + '/')
+        self.assertEqual(channel, origin + '/aster-source-v5.json')
+        source = json.loads((self.output / 'aster-source.json').read_bytes())
+        self.assertEqual(source['base_url'], origin + '/releases/test-1')
+        self.assertFalse((self.output / 'aster-source-v5.json').exists())
+        for name in ('osptek-p4-st7102-riscv', 'aster.esp32s3.lckfb-xtensa'):
+            plan = json.loads((self.output / f'setup-{name}.json').read_bytes())
+            self.assertEqual(plan['market_url'], channel)
         static.validate_export(self.output, 'owner/repo', 'test-1', origin)
+
+    def test_channel_is_specific_to_official_bucket(self):
+        for origin in ('https://bucket.test', static.OFFICIAL_OBS + '.example.org'):
+            with self.subTest(origin=origin):
+                base, channel = static.source_urls('owner/repo', 'test-1', origin)
+                self.assertEqual(base, origin + '/releases/test-1')
+                self.assertEqual(channel, origin + '/aster-source.json')
+
+    def test_historical_bucket_snapshot_still_validates(self):
+        origin = static.OFFICIAL_OBS
+        prior = origin + '/releases/test-1', origin + '/aster-source.json'
+        with patch.object(static, 'source_urls', return_value=prior):
+            self.export(origin=origin)
+        static.validate_export(self.output, 'owner/repo', 'test-1', origin)
+        with self.assertRaisesRegex(ValueError, 'destination'):
+            static.validate_export(self.output, 'owner/repo', 'test-1', 'https://bucket.test')
 
     def test_rejects_unsafe_origins(self):
         for origin in [
             'http://bucket.test',
             'https://u:p@bucket.test',
+            'https://@bucket.test',
+            'https://bucket.test:0',
+            'https://bucket.test:',
+            'https://bucket.test?',
+            'https://bucket.test#',
             'https://bucket.test/path',
             'https://bucket.test?token=x',
             'https://bucket.test/#fragment',

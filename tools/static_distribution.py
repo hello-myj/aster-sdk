@@ -22,6 +22,7 @@ import setup_server as setup
 
 REPO = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\Z')
 TAG = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\Z')
+OFFICIAL_OBS = 'https://aster-releases.obs.cn-south-1.myhuaweicloud.com'
 
 
 def validate_package(path, app):
@@ -64,17 +65,20 @@ def source_urls(repository, tag, origin=None):
     if (
         parsed.scheme != 'https'
         or not parsed.hostname
-        or parsed.username
-        or parsed.password
-        or parsed.query
-        or parsed.fragment
+        or parsed.username is not None
+        or '?' in origin
+        or '#' in origin
         or parsed.path not in ('', '/')
-        or parsed.port
+        or parsed.port is not None
+        or parsed.netloc.endswith(':')
         or any(c.isspace() for c in origin)
     ):
         raise ValueError('Expected a plain HTTPS bucket origin')
     root = origin.rstrip('/')
-    base, channel = root + '/releases/' + tag, root + '/aster-source.json'
+    # Only the official mutable channel is ABI-specific. The descriptor
+    # inside every immutable release remains aster-source.json.
+    source = 'aster-source-v5.json' if root.lower() == OFFICIAL_OBS else 'aster-source.json'
+    base, channel = root + '/releases/' + tag, root + '/' + source
     if len(base.encode()) >= 192 or len(channel.encode()) >= 192:
         raise ValueError('Source URL exceeds device limits')
     return base, channel
