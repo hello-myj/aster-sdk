@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """aster_send — ship a file to SD over the shared shell UART or legacy USB-CDC.
 
-Protocol (device: firmware/services/aster_file_svc.c):
-    ASTERPUT <abs-path> <len> <crc32-hex>\n  + raw bytes (only after ACK)
-    -> "OK" | "ERR <code>\r\n"
-Small chunk + inter-chunk pacing because raw CDC has no flow control; the
-device verifies length + crc32, so any glitch fails fast (send_file raises
-RetryError -> caller resends the whole file).
+ASTERFS 3 (ESP-IDF and Zephyr):
+    ASTERPUT <abs-path> <len> <crc32-hex> <offset>\n
+    ACK <offset> gates each 512-byte frame. RESUME reports durable bytes.
+    OK follows verification of the complete file.
 
 CLI:
     aster_send.py [--port auto] <local-file> [<sd-path>]
@@ -32,6 +30,10 @@ from target_checks import validate_device  # noqa: E402
 
 class RetryError(Exception):
     """integrity failed (crc/length); safe to resend the whole file."""
+
+
+# Firmware waits 30 s for the next frame before syncing .part and sending RESUME.
+ACK_TIMEOUT = 40.0
 
 
 class _WindowsNativeUsbSerial(serial.Serial):
@@ -82,9 +84,10 @@ def open_serial(port, **kwargs):
 
 
 def protocol_line(raw):
-    text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", raw.decode(errors="replace"))
+    text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", raw.decode(errors="replace")).strip()
     # Shell may redraw a prompt before a service response; logs are never tokens.
-    text = text.rsplit("aster:~$", 1)[-1].strip()
+    while text.startswith("aster:~$"):
+        text = text.removeprefix("aster:~$").lstrip()
     return text
 
 
@@ -159,24 +162,50 @@ def find_port(prefer=None, brd=None, *, manifest=None, console_for=None):
     return eligible[0] if eligible else (None, None)
 
 
-def _token(s, tmo):
+def _token(s, tmo, pending=None):
     """Read a protocol line without reconfiguring a live Windows CDC port."""
     deadline = time.monotonic() + tmo
-    buf = b""
+    buf = pending if pending is not None else bytearray()
+    # A read can include part of the next log line or shell prompt.
+    buffered = len(buf)
+    reply = None
     while time.monotonic() < deadline:
-        # Keep the port configuration fixed, but return short ACK lines
-        # immediately rather than waiting 0.5 s to fill a 64-byte read.
-        buf += s.read(min(64, s.in_waiting) or 1)
-        while b"\n" in buf:
-            raw, buf = buf.split(b"\n", 1)
+        # Once a reply is complete, drain only that read's original backlog.
+        # A stream of new console logs must not keep renewing the budget.
+        if reply is None:
+            queued = s.in_waiting or 1
+        chunk = s.read(min(64, queued))
+        queued -= len(chunk)
+        buf.extend(chunk)
+        while (end := buf.find(b"\n")) >= 0:
+            raw = buf[:end]
+            del buf[:end + 1]
+            prior, buffered = buffered, 0
             token = protocol_line(raw)
-            if re.fullmatch(r"ACK [0-9]+|OK|ERR .+|RESUME [0-9]+", token):
-                return token
+            if not re.fullmatch(r"ACK [0-9]+|OK|ERR .+|RESUME [0-9]+", token):
+                continue
+            # A prompt may predate the write, the token itself may not.
+            if prior and raw.find(token.encode()) < prior:
+                continue
+            # The board can time out after sending an ACK while the host is
+            # suspended. No second ACK or OK can precede our next write.
+            if reply and not (reply.startswith("ACK ") and token.startswith(("RESUME ", "ERR "))):
+                raise RuntimeError("conflicting ASTERPUT responses")
+            reply = token
+        if reply and (not queued or not chunk):
+            return reply
     return None
 
 
+def _put_write(s, packet):
+    written = s.write(packet)
+    if isinstance(written, int) and written != len(packet):
+        raise RuntimeError(f"short ASTERPUT write: {written}/{len(packet)} bytes")
+    s.flush()
+
+
 def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
-              wait=None, ack_tmo=30, target=None, connection=None, *,
+              wait=None, ack_tmo=ACK_TIMEOUT, target=None, connection=None, *,
               manifest=None, previous=None, data=None, reuse=False):
     """Push one file with stop-and-wait flow control + crc32 + resume.
 
@@ -192,8 +221,10 @@ def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
     if remote is None:
         remote = "/SD:/" + os.path.basename(local)
     n = len(data)
+    if not n:
+        raise ValueError("empty ASTERPUT payload")
     if wait is None:
-        wait = 120.0 if n > 1024 * 1024 else 15.0
+        wait = 120.0 if n > 1024 * 1024 else ACK_TIMEOUT
     crc = zlib.crc32(data) & 0xFFFFFFFF
     FRAME = 512            # must match device BUF_SZ
 
@@ -201,7 +232,7 @@ def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
     resume_from = 0
     # A flaky card can wedge then recover: allow many no-progress RESUME rounds
     # (stall) but still bound them. hard_cap is the absolute send budget.
-    stall = 0
+    stall = high_water = 0
     hard_cap = 20 + 4 * ((n + 65535) // 65536)
     last = ""
     with (nullcontext(connection) if connection is not None else
@@ -222,90 +253,57 @@ def send_file(port, local, remote=None, chunk=None, gap=None, retries=3,
             # Give the USB CDC service time to finish its PONG before ASTERPUT.
             time.sleep(0.5)
             s.reset_input_buffer()
-            s.write(f"ASTERPUT {remote} {n} {crc:08x} {resume_from}\n".encode())
-            s.flush()
-
-            tok = _token(s, ack_tmo)          # go-token (or early verdict)
-            if tok is None:
-                raise TimeoutError("no ACK to ASTERPUT header")
-            if tok == "OK":                   # .part already complete+valid
-                return "OK"
-            m = re.match(r"RESUME (\d+)", tok)
-            if m:
-                # .part complete (or clamped) but the device's verify-read
-                # glitched: keep offset, re-PUT now so it retries the crc.
-                resume_from = min(int(m.group(1)), n)
-                stall += 1
-                if stall > 8:
-                    raise RetryError(f"stalled at {resume_from}: {tok}")
-                continue
-            if tok == "ERR retry":
-                attempt += 1
-                stall = 0
-                resume_from = 0
-                if attempt >= retries:
-                    raise RetryError(f"still failing after {retries} restarts")
-                continue
-            if not tok.startswith("ACK "):
-                return tok                    # hard error: report to caller
-
-            pos = int(tok[4:])                # device-truth start offset
-            if pos >= n:
-                raise RuntimeError(f"invalid ASTERPUT ACK {pos} for {n} bytes")
-            next_report = pos + 64 * 1024
-            while pos < n:
-                s.write(data[pos:min(pos + FRAME, n)])
-                s.flush()
-                pos = min(pos + FRAME, n)
-                if pos < n:
-                    tok = _token(s, ack_tmo)
-                    if tok is None:
-                        raise TimeoutError(f"no ASTERPUT ACK at {pos}/{n}")
-                    if tok.startswith("ACK "):
-                        # Only RESUME can change the offset between frames.
-                        if int(tok[4:]) != pos:
-                            raise RuntimeError(f"invalid ASTERPUT {tok}, expected ACK {pos}")
-                        if pos >= next_report:
-                            print(f"  {pos}/{n}", file=sys.stderr, flush=True)
-                            next_report = pos + 64 * 1024
-                        continue
-                    if tok == "OK":
-                        raise RuntimeError(f"premature ASTERPUT OK at {pos}/{n}")
-                    status = tok              # RESUME / ERR after a frame
+            _put_write(s, f"ASTERPUT {remote} {n} {crc:08x} {resume_from}\n".encode())
+            pending = bytearray()
+            pos = resume_from
+            header = True
+            while True:
+                # A PUT at EOF rechecks the whole file; it may also discover
+                # fewer durable bytes and ask us to send the missing tail.
+                last = _token(s, wait if pos == n else ack_tmo, pending)
+                if last is None:
+                    raise TimeoutError(f"no ASTERPUT response at {pos}/{n}")
+                if not last.startswith("ACK "):
                     break
-                status = _token(s, wait)      # final verdict after last frame
-                if status is None:
-                    raise TimeoutError(f"no ASTERPUT verdict after {n} bytes")
-                if status.startswith("ACK "):
-                    raise RuntimeError(f"invalid ASTERPUT {status} instead of final verdict")
-                break
+                ack = int(last[4:])
+                if ack >= n or ack > pos or (not header and ack != pos):
+                    raise RuntimeError(f"invalid ASTERPUT {last} at {pos}/{n}")
+                if header:
+                    pos = ack
+                    next_report = pos + 64 * 1024
+                    header = False
+                elif pos >= next_report:
+                    print(f"  {pos}/{n}", file=sys.stderr, flush=True)
+                    next_report = pos + 64 * 1024
+                frame = data[pos:pos + FRAME]
+                _put_write(s, frame)
+                pos += len(frame)
 
-            print(f"  [{resume_from}->{pos if status != 'OK' else n}/{n}] "
-                  f"-> {status[:60]}", file=sys.stderr, flush=True)
-            last = status
+            if last == "OK" and pos != n:
+                raise RuntimeError(f"premature ASTERPUT OK at {pos}/{n}")
+            print(f"  [{resume_from}->{pos}/{n}] -> {last[:60]}", file=sys.stderr, flush=True)
             if last == "OK":
                 return "OK"
-            m = re.match(r"RESUME (\d+)", last)
-            if m:
-                new_off = int(m.group(1))
-                if new_off > resume_from:     # progress: keep resuming
-                    resume_from = new_off
-                    stall = 0
+            if last.startswith("RESUME "):
+                resume_from = int(last[7:])
+                if resume_from > pos:
+                    raise RuntimeError(f"invalid ASTERPUT {last} at {pos}/{n}")
+                # Follow even a lower durable offset, but oscillating offsets
+                # must not continually renew the no-progress budget.
+                if resume_from > high_water:
+                    high_water, stall = resume_from, 0
+                else:
+                    stall += 1
+                if stall <= 8:
                     continue
-                stall += 1                    # wedged: stay, let the card
-                if stall > 8:                 # recover (flaky FAT bursts)
-                    attempt += 1
-                    stall = 0
-                    resume_from = 0
-                continue
-            elif last == "ERR retry":         # crc: device dropped .part
-                attempt += 1
-                stall = 0
-                resume_from = 0
-            else:
+                if header:
+                    raise RetryError(f"stalled at {resume_from}: {last}")
+            elif last != "ERR retry":
                 return last                   # hard error
+            attempt += 1
             if attempt >= retries:
-                raise RetryError(f"still failing after {retries} restarts: {last}")
+                raise RetryError(f"still failing after {attempt} attempts: {last}")
+            resume_from = high_water = stall = 0
     raise RetryError(f"no progress after {hard_cap} sends: {last}")
 
 

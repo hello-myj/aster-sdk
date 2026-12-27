@@ -38,6 +38,7 @@ aster verify my-app/dist/xtensa/com.example.hello.ast --target xtensa
 1. 先构建并核对包内 ABI、AOT 架构、`supported_boards` 和 `requires`。模拟器执行 WASM，设备运行 AOT。`--no-aot` 仅用于模拟或主机测试。
 2. 桌面调试需按[配套组件](../../../docs/development-kit.md)准备 ABI 5 模拟器源码、依赖和桌面核心，设置 `ASTER_SIM_ROOT`，执行 `aster sim --help`。当前没有配套桌面二进制。用 `aster sim --profile lckfb-s3 --app my-app` 或 `--profile osptek-p4` 调试。独立资源目录可用 `--resources`。
 3. 用户要求真机部署时，先退出应用、返回桌面并关闭串口监视器。用 `aster ports` 查看连接标识，用 `aster probe --hardware lckfb-s3 --port PORT` 核对当前板型和 ABI，再运行 `aster deploy my-app/dist/xtensa/com.example.hello.ast --hardware lckfb-s3 --port PORT --run`。将 `PORT` 替换为实测端口。`serial=shared` 时只给 `--port`，双串口参见[串口传输](../../../docs/serial-console-transfer.md)。应用素材应通过 `assets` 打入一个 AST，商城可额外安装资源树。P4C5 上可选[已校验资源复用](../../../docs/sdk-cli.md#可选的串行资源复用)。
-4. 按需用[触摸回放](../../../docs/touch-replay.md)和[离线诊断](../../../docs/diagnose.md)复核应用行为。交付工程位置、构建命令、包路径、验证结果与未覆盖项。区分离线校验、模拟器测试和实机运行。
+4. 使用[断点续传](../../../docs/serial-console-transfer.md#传输与续传)时，交给 SDK 处理 `ACK`、`RESUME` 和偏移核对。等待设备同步期间不要重复发包。若缺少最终 `OK` 或安装回执，先查设备状态和已安装版本，不能据上传进度判定安装成功。
+5. 按需用[触摸回放](../../../docs/touch-replay.md)和[离线诊断](../../../docs/diagnose.md)复核应用行为。交付工程位置、构建命令、包路径、验证结果与未覆盖项。区分离线校验、模拟器测试和实机运行。
 
 如需单独部署此 Skill，请一并复制 `docs/` 和对应参考文件，保持相对路径或逐一更新文档链接。
