@@ -1,3 +1,6 @@
+<!-- aster-docs: historical -->
+> 历史记录，保留当时的工具与实测信息。当前 SDK 请读[发布指南](release.md)和[ABI 5 迁移指南](services.md)。
+
 # OpenOMF 实体设备适配：源码确认记录
 
 这份记录保留微雪试移植阶段的分析。当前鱼鹰 P4C5 版本的操作、资源和构建步骤见[游戏工程](https://github.com/hello-myj/aster-apps/tree/main/OpenOMF)。后续 SDK 的循环与内存音效接口见[连续音效](continuous-audio.md)。

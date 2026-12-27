@@ -1,57 +1,53 @@
-# Windows APP 开发与设备工具
+# Windows 应用开发与设备工具
 
-日常开发推荐统一 `aster.exe`：安装、PATH、模板创建和编译运行见 [跨平台命令指南](sdk-cli.md)。下面的两个底层 EXE 仍兼容。
+SDK 5.0.2 的 Windows x64 便携包自带 Python 运行环境、WASM 编译器和 RISC-V、Xtensa 两套 AOT 工具。当前 ABI 为 5.0.0。普通应用开发无需 WSL、Visual Studio 或 LLVM。升级时请完整解压到新目录，保留三个 EXE 及配套文件。
 
-## 推荐发布流程
+## 从开发包开始
 
-现在推荐由 Ubuntu 统一生成 Windows 和 Linux 便携 SDK，Windows 保留 EXE 启动入口。固件契约同步、CPU 平台工具链选择、一键发布和 CI 配置见 [发布指南](release.md)。
-
-Windows x64 便携 SDK 自带原生 Wasm 和 AOT 编译器。面向鱼鹰光电 P4C5 的 RV32 AOT 从 PowerShell 直接构建，无需安装 WSL、Visual Studio 或 LLVM。
+在解压目录用 PowerShell 运行以下命令。若已安装，可直接激活目标目录的 `env.ps1`。
 
 ```powershell
-.\aster.exe init C:\work\my-app --template hello --target riscv
-.\aster.exe build C:\work\my-app --target riscv --aot
+.\aster.exe --version
+.\aster.exe install
+. .\env.ps1
+aster doctor
+aster firmware list
 ```
 
-下文保留旧的 Windows 单文件 EXE 构建方式，供兼容用途；普通 SDK 更新无需使用这条路径。
-
-Windows x86-64 使用两个命令行 EXE：
-
-- `aster-toolchain.exe`：把 APP C 源码编译为 Wasm、用 Xtensa `wamrc` 生成 AOT，打成并校验 `.ast`。
-- `aster-device.exe`：扫描串口、传文件、安装 APP、烧录已构建的固件镜像、查看串口日志和 shell、截屏。
-
-在 PowerShell 的 SDK 根目录运行 `./tools/package_windows.ps1`。若本机阻止脚本执行，
-可在该次终端中运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\package_windows.ps1`。
-脚本需要 Python 3.12 或 3.13、
-网络、Visual Studio 2022 的“使用 C++ 的桌面开发”组件、CMake、Git，以及至少 20 GB 临时磁盘空间；首次下载官方 wasi-sdk 24 Windows 包，
-并从固定提交构建 WAMR 2.4.3（AOT 格式调至固件所需 v6）与包含 Xtensa 后端的 LLVM 18，
-然后用 PyInstaller 在 `dist/windows/` 输出两个 EXE。首次 LLVM 构建可能需要较长时间，后续会复用 `build/windows-downloads/` 的构建缓存。
-已有本机工具链可传入 `-WasiSdk C:\path\to\wasi-sdk` 和
-`-Wamrc C:\path\to\wamrc.exe`。自备的 `wamrc.exe` 也必须能编译 Xtensa；打包脚本会用真实 Wasm 进行 AOT 冒烟测试，并核对输出的格式版本为 v6。wasi-sdk 下载包校验固定 SHA-256。
-旧单文件工具可用 `apps/hello` 做 AOT 冒烟。当前便携发行流程见[发布配置](../.github/workflows/publish-release.yml)。旧版 PyInstaller 单文件工具在 Windows 上构建和验证；运行这些 EXE 的用户无需安装 WSL、Visual Studio 或 LLVM。
-
-在 APP 项目所在目录运行示例：
+`aster --version-json` 的 `sdk_version` 和 `abi` 分别标识工具和应用契约。以下示例在一个尚未创建的目录中生成工程并为两种架构构建。
 
 ```powershell
-aster-toolchain.exe build C:\work\my-app --target xtensa --aot
-aster-toolchain.exe verify dist\xtensa\my.app.ast --target xtensa
-aster-device.exe build C:\work\my-app --toolchain C:\tools\aster-toolchain.exe --target xtensa
-aster-device.exe ports
-aster-device.exe probe --target xtensa
-aster-device.exe build-deploy C:\work\my-app --toolchain C:\tools\aster-toolchain.exe --port <串口> --run
-aster-device.exe push C:\work\sample.txt /SD:/sample.txt --port <串口>
-aster-device.exe shell --console <串口> aster app list
-aster-device.exe debug --console <串口> --log C:\work\aster.log
-aster-device.exe screenshot C:\work\screen.png --console <串口>
-aster-device.exe flash C:\work\merged-firmware.bin --port <串口> --address 0x0
+aster init C:\work\my-app --template hello --id com.example.hello --target riscv
+aster build C:\work\my-app --aot
+aster verify C:\work\my-app\dist\riscv\com.example.hello.ast --target riscv
+aster build C:\work\my-app --target xtensa --aot
+aster verify C:\work\my-app\dist\xtensa\com.example.hello.ast --target xtensa
 ```
 
-`build-deploy` 先本机编译，再经 USB 串口传输并安装 APP。没有显式指定数据串口时，
-工具枚举 Windows COM 口并用 `ASTERPING` 检查设备板型、架构和包所需能力。可用 `--hardware osptek-p4` 限定板型，有多个匹配设备时请指定 `--port`。
-探测回复包含 `serial=shared` 时，工具在同一连接上传包、安装和运行。双串口设备请参考[串口传输](serial-console-transfer.md)。上传前关闭占用该口的监视器。固件烧录使用 esptool，必须显式提供
-烧录串口；`flash` 默认按 ESP32-S3 的合并镜像从 `0x0` 写入，可用 `--address`
-覆盖镜像偏移。`debug` 监视串口日志，也可输入 shell 命令；`shell` 发送单条控制台命令。
-目前不包含源码级 GDB 调试。
+桌面调试需要[匹配 ABI 5 的模拟器源码](development-kit.md#使用本地模拟器)。设好 `ASTER_SIM_ROOT` 后用 `aster sim --profile osptek-p4 --app C:\work\my-app` 启动。SDK 5.0.2 没有绑定桌面二进制。
 
-截屏读取固件 `aster ui screenshot` 输出，逐块验证长度与 CRC，然后写出 PNG；
-串口数据损坏时自动重试。若设备没有启用截屏服务，命令会报错。
+## 安装应用和调试
+
+先用 `aster ports` 找到与实体板对应的 USB 标识和实际端口，将 `PORT` 替换为该端口。以下以 P4C5 为例。核对探测结果中的板型、目标架构和 ABI 后，退出运行中的应用、关闭独立串口监视器并执行部署。
+
+```powershell
+aster probe --hardware osptek-p4 --port PORT
+aster deploy C:\work\my-app\dist\riscv\com.example.hello.ast --hardware osptek-p4 --port PORT --run
+```
+
+`serial=shared` 表示传输、安装和启动复用同一连接。双串口设备见[串口传输](serial-console-transfer.md)。控制台操作使用 `--console`，请逐条执行。截图会核对长度和 CRC。调试命令用于串口日志和 shell。
+
+```powershell
+aster shell --console PORT aster app list
+aster debug --console PORT --seconds 10 --read-only --log C:\work\aster.log
+aster screenshot C:\work\screen.png --console PORT
+aster diagnose C:\work\aster.log
+```
+
+如需升级整机，先读[固件与空卡安装说明](development-kit.md)。`aster firmware download --board lckfb-s3 --output images` 只下载并校验整机镜像。`firmware flash` 从 `0x0` 写入，操作前须核对板型、芯片修订和串口，并保存重要数据。
+
+## 工具分工和历史构建
+
+- `aster.exe` 提供跨平台命令，负责工程、架构与输出路径选择。详见[SDK 命令](sdk-cli.md)。
+- `aster-toolchain.exe` 负责底层构建和验包，`aster-device.exe` 负责设备探测、传输和调试。三套工具用 `--version-json` 提供同一发行身份。不要混用不同版本的 EXE。
+- 便携发行包由 Linux 主机构建，参见[开发包发布指南](release.md)。历史上的 `tools/package_windows.ps1` 使用 Visual Studio、LLVM、WAMR 和 PyInstaller 在 Windows 构建独立 Xtensa 工具。该流程不用于生成本版双架构便携包。

@@ -10,14 +10,14 @@ requires = ["network"]
 permissions = ["net"]
 ```
 
-`wifi` 权限只用于改无线连接。先在系统设置里联网。
+`wifi` 权限用于扫描和管理无线连接。已有网络时，普通 TCP/UDP 应用只需 `net` 权限。实机先在系统设置中联网。
 
 ```bash
-python tools/aster.py build apps/network-echo --target xtensa
-python tools/aster.py deploy apps/network-echo/dist/xtensa/aster.network.echo.ast --target xtensa --port <串口> --run
+aster build apps/network-echo --target xtensa
+aster deploy apps/network-echo/dist/xtensa/aster.network.echo.ast --target xtensa --port PORT --run
 ```
 
-电脑运行 `node tools/network_echo_server.cjs`。真机把示例 `app.toml` 里的 `NETWORK_HOST` 改成电脑的 IPv4。模拟器保留 `127.0.0.1`，启动时加 `--network`。
+在 SDK 根目录另开终端，运行 `node tools/network_echo_server.cjs`。实机测试前，在示例的 `app.toml` 中把 `NETWORK_HOST` 改成开发机可达的局域网 IPv4 地址，再构建。将 `PORT` 替换为实际串口。无窗口测试保留 `127.0.0.1`，在[模拟器源码](development-kit.md#使用本地模拟器)根目录运行 `node src/cli.js APP.ast --network`，将 `APP.ast` 换成安装包路径。成功日志以 `NETAPP PASS` 结束。
 
 在 FRAME 或 TIMER 里轮询。`ASTER_EAGAIN` 留到下一次事件。Zephyr 参考后端的两个连接槽由 HTTP、MQTT、WebSocket 和 TCP/UDP 共用。HTTPS、MQTTS、WSS 另共用一个 TLS 名额。终态句柄要 `close` 才释放。
 

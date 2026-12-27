@@ -1,78 +1,44 @@
-# GitHub static distribution
+# Static distribution for ABI 5
 
-The GitHub workflow builds TouchTest and the bootstrap packages. The full OBS catalog is selected by [publication.json](https://github.com/hello-myj/aster-releases/blob/main/publication.json). For an OBS release, use the [OBS publishing procedure](https://github.com/hello-myj/aster-releases/blob/main/docs/obs-distribution.md) with the bucket origin.
+## Official device channel
 
-The default device channel is [Huawei OBS](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source.json). The separate GitHub mirror needs no running Python server or device credentials. Its entry
-is `https://github.com/hello-myj/aster-releases/releases/latest/download/aster-source.json`.
-The descriptor contains a pinned immutable `base_url`. Setup profiles, catalogs,
-manifest pages, icons and content-addressed blobs all belong to that release.
-The device never calls the GitHub REST API. Existing local HTTP server URLs remain supported.
+Firmware 5.0.0 and Store 0.3.11 use [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json) on Huawei OBS. The previous channel and historical GitHub mirror serve earlier clients. Keep ABI 4 devices on their existing source. An ABI 4 package must be rebuilt from source before it can run on ABI 5.
+
+The public descriptor contains a `base_url` for one immutable release. That release contains `aster-source.json`, board-specific setup plans, catalogs, manifests, icons, and content-addressed blobs. The setup plan uses the device's runtime board ID and CPU target. For the official channel, `market_url` points to `aster-source-v5.json`. Changing the older root would also affect device setup.
+
+The [ABI 5 publication list](https://github.com/hello-myj/aster-releases/blob/main/publication-abi5.json) selects applications. Follow the [OBS publication guide](https://github.com/hello-myj/aster-releases/blob/main/docs/obs-distribution.md) to verify inputs and notices, check version transitions, stage a snapshot and activate the channel. Keep credentials outside the repositories. The SDK's `distribute publish` command only publishes GitHub Releases.
 
 ## Export locally
 
-The APPS publisher prepares the two Store AOT architectures and stages profiles for the OSPTEK P4C5, lckfb and FAKE POD boards, verifies the AOT
-packages, stages the existing setup/market schemas, then invokes the SDK exporter:
+Start with [setup profiles](setup-server.md) and app catalog releases generated for the same ABI. Use a new output directory. The example reads three profiles and writes files locally. Run it from an activated SDK shell.
 
 ```sh
-python ../aster-apps/tools/prepare-publication.py --sdk . --firmware ../aster-firmware \
-  --repository hello-myj/aster-releases --tag public-example \
-  --output build/publication/public-example
-```
-
-Add repeatable `--app ProjectDirectory` arguments to select other projects with
-explicit `store.toml` hardware variants. Without them the initial catalog is TouchTest.
-Program and independent resource files retain the normal Store installation format.
-Source revisions and font/APP license notices accompany the assets.
-
-The lower-level SDK command accepts previously published local input directories:
-
-```sh
-python tools/aster.py distribute export --setup-data SETUP_DATA --store-data STORE_DATA \
+aster distribute export --setup-data SETUP_DATA --store-data STORE_DATA \
   --board osptek-p4-st7102 --board aster.esp32s3.lckfb --board fakepod-s31 \
-  --repository hello-myj/aster-releases --tag public-example --output build/export-example
+  --origin https://aster-releases.obs.cn-south-1.myhuaweicloud.com \
+  --repository hello-myj/aster-releases --tag public-example --output build/public-example
 ```
 
-The output must not already exist. Metadata and payload checksums, bounded JSON,
-hardware identity, resource paths and package integrity are checked before the
-output is made visible. Identical font/resource blobs are shared across boards.
-The GitHub exporter caps a release at 1,000 assets, each below 2 GiB; large
-resource trees need fewer applications per release or a later bundled format.
+The exporter checks hardware identity, AOT packages, metadata limits, resource paths and file digests. Identical blobs can be shared across boards. It only selects the ABI 5 entry name for the official OBS origin. Other HTTPS roots use `aster-source.json`. A custom origin must have a hostname without a path, credentials, port, query or fragment.
 
-## Publish
+## Separate GitHub channel
 
-Use the `aster-releases` repository's **Publish static Aster distribution** Actions
-workflow, or authenticate `gh` on the operator machine and run:
+If you operate your own GitHub distribution, use a separate repository and omit `--origin` during export. The descriptor then refers to a pinned GitHub download URL. Use the same repository, tag and directory when publishing. The second command below makes the release public and changes that repository's latest release.
 
 ```sh
-python tools/aster.py distribute publish --repository hello-myj/aster-releases \
-  --tag public-example --output build/publication/public-example
+aster distribute export --setup-data SETUP_DATA --store-data STORE_DATA \
+  --board aster.esp32s3.lckfb --repository OWNER/REPO \
+  --tag abi5-example --output build/abi5-example
+aster distribute publish --repository OWNER/REPO \
+  --tag abi5-example --output build/abi5-example
 ```
 
-The command creates a draft, uploads all files and only then makes it the latest
-release. It never overwrites an existing tag. Failed uploads leave the previous
-latest release active. Tokens are only consumed by `gh`, never embedded in files.
-GitHub downloads require working HTTPS, DNS, redirects and Range requests; throughput
-and reachability must be checked on the device's actual network.
+Use an authorized `gh` login. The publisher validates the export, creates a draft, uploads each file and marks the release as latest. It refuses an existing tag. The channel URL is `https://github.com/OWNER/REPO/releases/latest/download/aster-source.json`. The exporter limits GitHub releases to 1,000 assets. Verify the device can fetch the descriptor, follow HTTPS redirects, and resume downloads with Range on its actual network.
 
 ## Device maintenance
 
-The Web provisioning default comes from the firmware distribution configuration (currently OBS). A fresh
-card still starts at the welcome screen and asks the user to connect Wi-Fi.
-An already healthy card boots without contacting GitHub. Existing saved local
-server settings are preserved.
+- For an empty FAT32 card, follow the on-screen resource setup or use the matching [firmware 5.0.0 offline SD archive](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0). Do not unpack an empty-card archive over existing user files.
+- A healthy installation may skip setup. Updating firmware alone can leave an older Store installed. An earlier ABI 5 Store may browse a custom catalog while still checking its own updates on the older channel. Install Store 0.3.11 for the correct CPU over serial or follow the [resource repair instructions](https://github.com/hello-myj/aster-releases/blob/main/docs/obs-distribution.md#device-setup-and-upgrades) with all applications stopped.
+- Store 0.3.11 recognizes the exact previous factory URL and keeps custom catalog URLs. Its own update checks use the built-in ABI 5 channel. Resource setup also records the setup plan's `market_url`. Check that value before running setup for a custom deployment.
 
-To verify/install from a chosen source while preserving fonts, apps and saves,
-stop all APPs, then run P4 `aster ui setup-source URL` or lckfb
-`aster sys setup-source URL`. It uses saved Wi-Fi, verifies existing fonts, skips
-matching files, installs the published Store and sets its source URL.
-For a Store-only update, Store 0.3.4 and compatible firmware provide **Settings → Store update**. The Store uses the board's setup manifest and fetches only the Store package after confirmation. Devices running an earlier Store can install the new package over serial.
-
-Static payload requests retain Range across origin redirects, while authentication
-and cookies are stripped. Hosting ETags are opaque; the complete downloaded bytes
-are still checked against the catalog's SHA256. HTTPS-to-HTTP downgrade is rejected.
-The trust bundle includes ISRG Root X1, USERTrust ECC and GlobalSign Root CA - R3; peer/name/time validation
-remain enabled. Never disable TLS validation to work around a download failure.
-
-Cloud-specific upload tools live in `hello-myj/aster-releases`. The SDK only
-exports the hosting-independent files with `--origin`; devices use the same
-static protocol for GitHub and HTTPS object storage.
+Network installation requires working DNS, HTTPS, device time and a compatible trust store. Verify the full payload against its published SHA256. See [HTTP behavior](http.md) for the client limits.

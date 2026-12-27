@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "family": "aster-5.0.1-20261227",
-  "sdk_tag": "sdk-v5.0.1",
+  "family": "aster-5.0.2-20261227",
+  "sdk_tag": "sdk-v5.0.2",
   "abi": "5.0.0",
   "contract_api_sha256": "c270af1fec96733a7918093666aeb73679b62985c45e7eec35f2229c7323ca5f",
   "components": {

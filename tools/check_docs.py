@@ -3,7 +3,9 @@
 import argparse
 import json
 import re
+import tomllib
 from pathlib import Path
+from release_identity import SDK_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,8 +27,24 @@ def check(root=ROOT):
             if '历史' not in text.splitlines()[1] or 'release.md' not in text.splitlines()[1]:
                 errors.append(f'{path.relative_to(root)}: historical document needs a visible redirect to release.md')
             continue
+        rel = path.relative_to(root)
+        if rel.as_posix() in ('README.md', 'docs/使用说明.md',
+                              '.agents/skills/aster-app-development/SKILL.md'):
+            version = re.search(r'\bSDK\s+(\d+\.\d+\.\d+)\b', text)
+            if version and version[1] != SDK_VERSION:
+                errors.append(f'{rel}: SDK {version[1]} differs from {SDK_VERSION}')
+        if path.name == 'README.md' and rel.parts[0] in ('apps', 'templates'):
+            manifest = path.with_name('app.toml')
+            if manifest.is_file():
+                app = tomllib.loads(manifest.read_text(encoding='utf-8-sig'))['app']
+                minimum = app.get('abi_min', '.'.join(abi.split('.')[:2]))
+                for value in re.findall(r'最低\s*ABI\s*为?\s*[`*]*(\d+\.\d+(?:\.\d+)?)', text):
+                    if value != minimum:
+                        errors.append(f'{rel}: minimum ABI {value} differs from app.toml ({minimum})')
         for line_no, line in enumerate(text.splitlines(), 1):
             where = f'{path.relative_to(root)}:{line_no}'
+            if re.search(r'--profile(?:\s+|=)lckfb(?![-\w])', line):
+                errors.append(f'{where}: use --profile lckfb-s3')
             for value in re.findall(r'--target(?:\s+|=)[\x60\"\']?([A-Za-z0-9_-]+)', line):
                 if value.isupper():  # Documented placeholders such as TARGET.
                     continue

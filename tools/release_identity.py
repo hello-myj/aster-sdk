@@ -8,7 +8,7 @@ from pathlib import Path
 from runtime_paths import sdk_root
 
 # The SDK can ship fixes without changing the firmware contract.
-SDK_VERSION = '5.0.1'
+SDK_VERSION = '5.0.2'
 
 
 def source_identity(root):

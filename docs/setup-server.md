@@ -1,5 +1,7 @@
 # 首次开机资源服务器
 
+一般用户可使用[固件 5.0.0](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0) 的联网引导或离线 SD 包。ABI 5 官方入口是 [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json)，首发资源版本为 `1.3.0`，商城版本为 `0.3.11`。以下步骤用于搭建独立的局域网初始化服务。
+
 本地初始化需要针对设备上报的板型准备配置，商城程序按 RISC-V 或 Xtensa 选包。新增同架构配置不会改变 SDK 编译器；对外发布时由分发方为该板生成对应的首次开机清单。[设备引导](https://github.com/hello-myj/aster-firmware/blob/main/docs/first-boot-setup.md)
 
 SDK 提供 `aster server`，使用 Python 标准库；Windows、WSL 已验证，macOS 尚未实测。
@@ -8,29 +10,29 @@ SDK 提供 `aster server`，使用 Python 标准库；Windows、WSL 已验证，
 
 ## 发布资源
 
-先编译对应硬件的商城 AOT 包。服务器不接受上传或在线发布，发布只在电脑命令行执行。
-在 SDK 根目录运行（路径按本机调整）：
+先用 ABI 5 SDK 编译对应硬件的商城 AOT 包。服务器不接受上传或在线发布，发布只在电脑命令行执行。
+以下命令在 SDK 源码根目录运行。按实际目录调整输入路径，把 `192.168.110.154` 换成可信局域网内的服务地址。示例只监听指定网卡。
 
 ```powershell
 python tools/aster.py server --data build/setup-data publish `
   --fonts ../aster-firmware/resources/fonts `
   --store ../aster-apps/AppStore/dist/riscv/aster.store.ast `
   --board osptek-p4-st7102 --target riscv --screen 480x480 `
-  --version 1.0.0 --market-url http://192.168.110.154:9080
+  --version 1.3.0 --market-url http://192.168.110.154:9080
 
 python tools/aster.py server --data build/setup-data publish `
   --fonts ../aster-firmware/resources/fonts `
   --store ../aster-apps/AppStore/dist/xtensa/aster.store.ast `
   --board aster.esp32s3.lckfb --target xtensa --screen 240x320 `
-  --version 1.0.0 --market-url http://192.168.110.154:9080
+  --version 1.3.0 --market-url http://192.168.110.154:9080
 
 python tools/aster.py server --data build/setup-data publish `
   --fonts ../aster-firmware/resources/fonts `
   --store ../aster-apps/AppStore/dist/riscv/aster.store.ast `
   --board fakepod-s31 --target riscv --screen 460x460 `
-  --version 1.0.0 --market-url http://192.168.110.154:9080
+  --version 1.3.0 --market-url http://192.168.110.154:9080
 
-python tools/aster.py server --data build/setup-data start --host 0.0.0.0 --port 9081
+python tools/aster.py server --data build/setup-data start --host 192.168.110.154 --port 9081
 ```
 
 `--data` 是 `server` 的全局参数，放在 `publish/start` 前面。不指定时使用用户目录下
@@ -49,7 +51,7 @@ python tools/aster.py server --data build/setup-data start --host 0.0.0.0 --port
 
 ## 设备流程与协议
 
-SD 卡是系统依赖。已有完整字体和本机兼容商城时，设备离线启动，不访问服务器。
+SD 卡是系统依赖。已有完整字体和本机兼容商城时，设备可跳过资源初始化。某些开发固件也允许仅凭字体启动。
 缺少依赖时使用固件中统一的系统 UI 字库显示欢迎、热点及进度；APP 完整字库和商城
 均下载到 SD。商城没有嵌入固件。设备先校验并放置字体，最后通过现有事务安装器
 安装 `aster.store`。原有应用、存档和数据不被清理。
@@ -73,12 +75,11 @@ SD 卡是系统依赖。已有完整字体和本机兼容商城时，设备离�
 若需要重新进入引导，先停止 APP：P4 使用 `aster ui setup`，Zephyr 使用
 `aster sys setup`。该维护入口保留原有资源，不等同于恢复出厂设置。
 
-## 后续公网部署
+## 独立托管
 
 保持上述接口即可迁移，不必改变 APP 包格式。将只读资源服务放在经过证书验证的
 HTTPS 域名后，通过 Web 配网修改设备的资源服务地址；`--market-url` 同样使用 HTTPS。
-局域网 HTTP 的 SHA-256 负责发现损坏，不提供服务器身份认证。当前未部署公网服务，
-也没有开放网络发布接口。资源版本与商城 APP 版本分别管理，商城后续按已有更新机制更新。
+局域网 HTTP 的 SHA-256 负责发现损坏，不提供服务器身份认证。SDK 的局域网服务不提供远程发布接口。官方公开源采用[静态分发](github-distribution.md)，独立于本机服务。资源版本与商城 APP 版本分别管理，商城后续按已有更新机制更新。
 
 ## 验证
 

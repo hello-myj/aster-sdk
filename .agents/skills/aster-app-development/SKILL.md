@@ -1,49 +1,43 @@
 ---
 name: aster-app-development
-description: 使用 Aster APP SDK ABI 5.0 开发 C/WASM/AOT 应用。当用户要求创建 Aster APP 工程、编写游戏或图形应用、添加触摸交互和设备功能、构建打包部署，或要求只读开发手册进行开发时使用。基于自包含手册，不需要读取 SDK、固件或工具源码。旧 APP 须用 5.0 SDK 重编后重装。
+description: 使用 Aster SDK 开发 ABI 5.0 的 C、WASM 和 AOT 应用。适用于创建工程、迁移旧应用、实现图形交互或设备功能、模拟调试、构建、验包和真机部署，也适用于用户要求只读开发手册的场景。
 ---
 
-# Aster APP 开发
+# Aster 应用开发
 
-默认按架构开发。新建工程用 `aster init 工程 --template hello --id com.example.hello --target riscv` 或 `--target xtensa`，已有工程执行 `aster build` 沿用 `[sdk].target`。同一源码按需要为两个架构分别构建，默认产物在 `dist/<架构>/<应用ID>.ast`。布局读取 `aster_display_get_info`，可选外设用 `aster_system_has_feature` 查询，并在 `[app]` 区分 `requires` 和 `optional`。
+首先完整阅读 [APP 开发手册](../../../docs/app-development.md)。手册和它链接的接口指南可独立用于应用开发。用户要求只读手册时，按指定范围取材，正常编辑项目、执行命令和查看诊断结果。无需扫描 SDK 或固件实现。接口未在可用资料中定义时，报告缺口，不猜函数、不改固定契约。
 
-同架构、同 AOT 配置的新板直接使用架构包。开发 APP 不要求板号，也无需读取固件仓库或增加 SDK 板型文件。固件每次启动时检查 `requires`；可选能力由 APP 查询并降级。`--hardware` 仅作为已有板型的架构简称使用，如 `--hardware fakepod-s31` 选择 `riscv`，产物独立写入 `dist/riscv/fakepod-s31/`。通用 APP 省略 `supported_boards`。专用 APP 可在 `[app]` 中声明 `supported_boards = ["fakepod-s31"]`，使用设备报告的 `board` 原值，可列出多个 ID。新版固件在启动时匹配；可用 `aster verify 文件.ast` 离线读取声明。商城按包声明筛选，发布配置可以缩小分发范围。实测机型按发布版本另行记录。
+## 核对版本和目标
 
-烧录固件时显式选择板型和串口。先构建，再用 `aster sim --profile osptek-p4 --app 工程目录`（或 `--profile lckfb`）调试，外部资源可用 `--resources` 指定。模拟器执行 WASM，实机执行 AOT。串口安装前返回设备桌面，安装包应包含所需资源。详见[开发包使用说明](../../../docs/使用说明.md)。
+- 用 `aster --version-json` 分别读取 `sdk_version` 与 `abi`。本版为 SDK 5.0.2。当前 ABI 为 5.0.0，清单写 `abi = "5.0.0"`、`abi_min = "5.0"`。SDK 5.0.0 和 5.0.1 编译的 ABI 5 应用仍可用。ABI 4.x 的应用和含旧导入的静态库按[迁移指南](../../../docs/services.md)从源码重编。
+- 保留已有工程的 ID、业务代码和 `[sdk].target`。立创 ESP32-S3 实战派用 `xtensa`，P4C5 和 FAKE POD S31 用 `riscv`。相同 CPU 和 AOT 配置下仍要检查实际能力。`aster_display_get_info` 提供布局尺寸，`aster_system_has_feature` 返回正值才表示可用。
+- 必需能力写入 `requires`，可降级能力写入 `optional`，访问权限单独写入 `permissions`。通用应用省略 `supported_boards`。专用应用按设备上报的 `board` 原值限制板型，例如 `aster.esp32s3.lckfb`。商城还可收窄分发范围。
+- 编译可用 `--hardware osptek-p4` 选择板型配置，包单独写入 `dist/riscv/osptek-p4/`。普通构建用 `--target`。只有固件命令按 `--board` 选择镜像。应用开发一般无需刷机。`aster firmware list` 列出固件 5.0.0 的三种镜像。新卡可用匹配架构的离线 SD 资源，或通过[独立的 ABI 5 商城入口](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json)初始化。首发商城为 0.3.11。
 
-首先完整读取 [SDK 开发手册](../../../docs/app-development.md)。该路径相对本 SKILL.md；它是唯一开发参考，包含完整示例、公开 ABI、辅助库、工程配置和命令。
+## 创建和实现
 
-按手册第 1 节执行流程：确定 SDK 路径和项目目录，创建 app.toml 与 C 源码，执行构建与包校验，用户需要时部署。命令可执行，工具源码不需要阅读。不要扫描固件、SDK 头文件或模板实现来补充知识，也不要修改 SDK 固定契约。
+先确认 SDK 目录和工程位置。示例从工程父目录运行。已有工程跳过 `init`。
 
-根据第 4 节示例建立生命周期和绘图流程；其他能力使用第 5–18 节明确列出的接口。手册未提供的接口不能猜测；说明缺少的能力并询问是否需要 SDK 扩展。项目业务代码可以正常读取和修改。
+```text
+aster doctor
+aster init my-app --template hello --id com.example.hello --target xtensa
+aster build my-app --aot
+aster verify my-app/dist/xtensa/com.example.hello.ast --target xtensa
+```
 
-部署按手册“真机部署”执行：新固件优先使用一个 `--port`，由 SDK 探测共享串口；旧固件才显式指定独立 `--console`。上传或截图前释放独立串口监视器。本次传输升级不改变 APP ABI，也不要求重编已有 APP。
+按手册第 3、4 节编写 `app.toml` 和 C 源码。图标用 `icon` 指向 ASTI 文件，`description` 为单行 UTF-8，最多 127 字节。应用调用 SDK 的类型化 C API，由 SDK 路由至系统、存储、硬件、图形、媒体和网络六个 WASM 入口。按需导入，保持回调有界，在暂停、撤权、退出和异常路径处理资源。API 选型如下。
 
-完成时交付工程位置、构建命令、包路径和实际验证范围。缺少设备时明确真机待验证，不把构建成功写成设备运行成功。
+- **绘图与交互**　按实际分辨率布局，静止时避免重复提交。保留式列表和按钮可用 `scene-list` 模板。按第 13 节检查帧事务、裁剪和字体 epoch，初始化失败时降级。应用持有对象池、按钮表和命令区，触摸交给 widgets。暂停和恢复时取消捕获，恢复后使 Scene 失效。Scene 不保证面板局部传输。
+- **字体和图像**　按第 14 节使用原生字号和整数基线，透明文字重绘前恢复背景。按显示尺寸选择采样，区分黑色色键和独立 alpha。仅离线素材处理可能需要 Pillow。`graphics-accel` 可选，先查后端上限与单块、双条带、索引扫描线能力，保留软件绘制路径。
+- **联网**　手册第 15 至 19 节分别说明 TCP/UDP、HTTP、MP3 输入、MQTT 和 WebSocket。通信需 `net`，配置 Wi-Fi 另需 `wifi`。按协议声明必需能力，TLS 连接还要 `tls`。参考实现共用两个连接槽和一个 TLS 名额。遇到 `ASTER_EAGAIN` 等下次事件，终态仍需关闭句柄。真实网络与确定性回放分开测试。
+- **音频**　低延迟采样使用[实时 PCM](../../../docs/services.md)，需 `audio-out` 和 `pcm` 权限。MP3 边下边播另需 `audio-stream`，在实机检查。部分写入保留尾部，成功写完后再 `finish`。循环音效用 [play_ex、set_params 和 effect_stop](../../../docs/continuous-audio.md)，避免逐帧重启。系统 `media-player` 会话可跨应用，退出时不要擅自停止。查询 `ASTER_PLAYER_CAP_SYSTEM_OUTPUT` 后才用 `ASTER_PLAYER_OUTPUT_SYSTEM`。蓝牙发送另查 `ASTER_PLAYER_CAP_BT_SOURCE`，按地址选择设备，收发互斥，SBC 有损。
+- **采集与系统服务**　连续麦克风需 `audio-in` 和 `mic` 权限，按打开时的实际格式读取，停止后排空并关闭。相机读取需 `camera` 权限，预览查询服务 17。访问共享 SD 文件需 `fs` 和 `sd`。文件关联、消息和输入法按[启动数据协议](../../../docs/launch.md)处理。应用 CLI 仅用手册列出的命令，声明 `cli`，重连网络另需 `wifi`。
 
-此 Skill 随 SDK 项目使用。若复制 Skill 到其他技能目录，必须同时复制手册并更新上面的相对链接；不能只复制此入口文件。
+## 验证和交付
 
-包含多个保留对象、设置列表或按钮时，按手册第 13 节选用 Scene 辅助层，可使用 `scene-list` 模板。先确认 Host 支持帧裁剪及字体 epoch；旧版同 ABI Host 也可能不支持，初始化返回 ENOTSUP 时需升级配套固件/模拟器。对象池、按钮表和命令区由 APP 持有；不直接修改节点字段，不混用其他绘制器。将触摸交给 widgets，pause/resume 取消捕获，resume 使 Scene 失效；没有变化时不要主动 invalidate。Scene 不保证面板支持局部传输。
+1. 先构建并核对包内 ABI、AOT 架构、`supported_boards` 和 `requires`。模拟器执行 WASM，设备运行 AOT。`--no-aot` 仅用于模拟或主机测试。
+2. 桌面调试需按[配套组件](../../../docs/development-kit.md)准备 ABI 5 模拟器源码、依赖和桌面核心，设置 `ASTER_SIM_ROOT`，执行 `aster sim --help`。当前没有配套桌面二进制。用 `aster sim --profile lckfb-s3 --app my-app` 或 `--profile osptek-p4` 调试。独立资源目录可用 `--resources`。
+3. 用户要求真机部署时，先退出应用、返回桌面并关闭串口监视器。用 `aster ports` 查看连接标识，用 `aster probe --hardware lckfb-s3 --port PORT` 核对当前板型和 ABI，再运行 `aster deploy my-app/dist/xtensa/com.example.hello.ast --hardware lckfb-s3 --port PORT --run`。将 `PORT` 替换为实测端口。`serial=shared` 时只给 `--port`，双串口参见[串口传输](../../../docs/serial-console-transfer.md)。应用素材应通过 `assets` 打入一个 AST，商城可额外安装资源树。P4C5 上可选[已校验资源复用](../../../docs/sdk-cli.md#可选的串行资源复用)。
+4. 按需用[触摸回放](../../../docs/touch-replay.md)和[离线诊断](../../../docs/diagnose.md)复核应用行为。交付工程位置、构建命令、包路径、验证结果与未覆盖项。区分离线校验、模拟器测试和实机运行。
 
-字体与图片质量按手册第14节处理：保持原生小字号和整数基线；透明文字更新先恢复旧背景。像素画与照片按实际显示尺寸选择采样；可选素材脚本依赖Pillow，不是APP编译或固件环境依赖。不要把GFX的黑色透明键误当独立alpha。
-
-应用调用 SDK 类型化 API，按系统、存储、硬件、图形、音视频、网络六个功能域进入固件。最低 ABI 为 5.0。TCP/UDP 按第 15 节，需要 `network` 和 `net`。HTTP 按第 16 节，MQTT 按第 18 节，WebSocket 按第 19 节。调用原来的函数名。全设备两个连接槽，TLS 一个名额。在事件里轮询，`EAGAIN` 下次再试。终态句柄要 close。模拟器真实通信加 `--network`，不与回放同时使用。
-
-MP3 边下载边播放按第 17 节，需要 `audio-out` 和 `audio-stream`。`write` 可能只接受一部分。HTTP 成功结束才 `finish`。模拟器不提供 `audio-stream`。
-
-持续引擎音等使用 连续音效，先读 [连续音效说明](../../../docs/continuous-audio.md)。play_ex 启动一次；参数变化使用 set_params，单独停止使用 effect_stop。不要用低频 FRAME 反复 play 模拟循环。首版切歌、流式音乐交接和 SD 压力连续性尚未验收，不能承诺无缝。
-
-平台提供可选 `media-player` 服务，先读手册的媒体播放器章节。系统会话可跨 APP 退出保留；不要退出时自动停止。蓝牙接收与本地播放按能力查询和异步状态切换，无后端返回 ENOTSUP；模拟器未实现播放后端时返回 ENOTSUP。需要 `media-player` 的应用在鱼鹰 P4C5 或 FAKE POD 实机验证，经典蓝牙音频在 FAKE POD 上验证。
-
-音乐 APP 可检查 `ASTER_PLAYER_CAP_SYSTEM_OUTPUT`。支持时给 `PLAY_FILE` 传 `ASTER_PLAYER_OUTPUT_SYSTEM`，由固件在音箱连接后接管当前播放。
-
-蓝牙耳机/音箱输出使用手册的蓝牙音频输出章节，先检查 BT_SOURCE capability，查询有界设备列表，再按蓝牙地址连接。发送模式和接收模式互斥，文件路径仍受沙箱约束；SBC 是有损，不能标作无损输出。
-
-安装前用 `aster verify PACKAGE` 读取包内架构、`supported_boards` 和 `requires`。串口 `aster deploy` 接受一个 AST；独立资源目录走商城安装或桌面 `aster sim --resources`。示例的最低 ABI 以其 `app.toml` 为准。
-
-桌面简介写在 `[app].description`，限单行 127 个 UTF-8 字节。图标用 `[app].icon` 指向 ASTI 文件，例如 `assets/icon.bin`。安装包的简介和图标随应用覆盖安装更新。完整的清单字段见 [APP 开发手册](../../../docs/app-development.md)。
-
-录音机和语音输入使用手册的连续麦克风接口。声明 `audio-in`，打开时读取实际 PCM 格式，按帧非阻塞读取，停止后排空并关闭。写 SD 卡声明 `fs` 和 `sd`。
-
-
-ABI 5.0 提供可选的 RGB565 光栅加速和 APP CLI，见手册文末。图形应用在 `optional` 声明 `graphics-accel`，启动时查询能力和后端上限，无法绘制的区域用同一个 APP 的软件路径。支持双条带 profile 时可以批量提交，否则沿用单块加速。若支持索引扫描线段，按手册选择逐行 span 或扫描线段。CLI 只调用手册列出的命令，声明 `cli`。Wi-Fi 重连另需原有 `wifi` 权限。模拟器覆盖能力缺失时的降级路径。
+如需单独部署此 Skill，请一并复制 `docs/` 和对应参考文件，保持相对路径或逐一更新文档链接。

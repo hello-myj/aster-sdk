@@ -1,6 +1,6 @@
 # Scene 列表模板
 
-模板清单要求最低 ABI 4.1 和 `display`、`touch`，初始化时还会查询可选 Scene 绘图能力。
+模板清单要求最低 ABI 5.0 和 `display`、`touch`，初始化时还会查询可选 Scene 绘图能力。
 
 ```text
 aster init my-settings --template scene-list --id com.example.settings --target xtensa

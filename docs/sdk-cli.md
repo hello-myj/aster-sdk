@@ -1,6 +1,12 @@
 # 统一 SDK 命令（Windows / Linux）
 
-SDK 提供 `aster` 命令。项目只需要 `app.toml`、源代码和素材。当前 ABI 为 5.0.0。已有项目请先按[迁移步骤](services.md)更新清单和重编应用，使用便携包前核对[配套组件](development-kit.md)。
+SDK 提供 `aster` 命令。项目只需要 `app.toml`、源代码和素材。当前 ABI 为 5.0.0。SDK 5.0.2 可以直接使用 SDK 5.0.0 和 5.0.1 编译的 ABI 5 包。从 ABI 4.x 迁移时，按[迁移步骤](services.md)更新工程并重新构建。
+
+## 版本、固件和本地模拟器
+
+- `aster --version` 同时显示 SDK 版本与 ABI。自动化可读取 `aster --version-json` 中的 `sdk_version`、`abi`、`commit` 和 `build_id`。混用不同发行版的工具可能导致构建或部署失败。
+- `aster firmware list` 列出 SDK 5.0.2 固定的三款固件。`aster firmware download --board lckfb-s3 --output images` 只下载并校验立创 S3 完整镜像。刷机、空卡准备及离线资源见[配套组件](development-kit.md)。应用开发通常无需刷机。
+- 桌面模拟器通过 `ASTER_SIM_ROOT` 使用本地 ABI 5 源码。按[本地模拟器](development-kit.md#使用本地模拟器)准备依赖和桌面核心后运行 `aster sim --help`。SDK 5.0.2 不绑定桌面二进制。
 
 ## Linux 安装与环境
 
@@ -41,7 +47,7 @@ aster templates
 aster init my-game --template swipe-game --id com.example.mygame --name "My Game" --target xtensa
 cd my-game
 aster build
-aster run
+aster verify dist/xtensa/com.example.mygame.ast --target xtensa
 ```
 
 - `templates`：列出内置模板。包括 `hello`、`swipe-game` 和滚动设置页 `scene-list`。
@@ -84,7 +90,7 @@ aster deploy dist/xtensa/com.example.mygame.ast --target xtensa --port <串口> 
 aster run ./my-app --hardware osptek-p4 --port <串口>
 aster deploy dist/riscv/osptek-p4/com.example.mygame.ast --hardware osptek-p4 --run
 aster ports
-aster probe --port <串口>
+aster probe --hardware lckfb-s3 --port <串口>
 aster debug --console <串口>
 aster screenshot screen.png --console <串口>
 aster shell --console <串口> aster sys info
@@ -98,6 +104,6 @@ aster shell --console <串口> aster sys info
 
 `aster env --shell bash` / `powershell` / `cmd` 输出激活当前 SDK 的命令，`aster source` 是别名。例如 Linux `eval "$(aster env --shell bash)"`，PowerShell `aster env --shell powershell | Out-String | Invoke-Expression`。子进程不能直接修改父终端环境，因此要 source/执行输出的环境脚本。
 
-保留旧命令 `aster new`、`aster build --all --target xtensa`，底层 `tools/build.py` 和原有两种 Windows EXE 也可以继续使用。`aster build --clean` 删除当前项目的整个 build/dist 目录（项目构建产物）；不要在这些目录保存源码。
+`aster new` 是 `init` 的别名。`aster build --all --target xtensa` 将 SDK 示例统一写入 SDK 根目录下的 `dist/xtensa/`。单独运行 `aster build apps/chess --target xtensa` 时，包在 `apps/chess/dist/xtensa/`。底层 `tools/build.py` 的默认工作目录为 SDK 根目录，可用 `ASTER_WORKSPACE` 指定输出根目录。`aster build --clean` 删除当前项目的整个 build/dist 目录（项目构建产物）；不要在这些目录保存源码。
 
 `aster deploy --help` 列出串口安装参数。该命令传输一个 AST，安装时处理包内素材；`--resources` 属于桌面模拟器。独立游戏资源可借助应用商城安装器部署。完整示例见[从工程到设备](https://github.com/hello-myj/aster-firmware/blob/main/docs/quickstart.md)。模拟器执行 WASM，设备运行匹配 CPU 的 AOT。

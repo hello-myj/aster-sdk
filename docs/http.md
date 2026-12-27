@@ -28,10 +28,10 @@ aster build apps/http-download --target xtensa
 node tools/validation/network_http_server.cjs
 ```
 
-真机把 `app.toml` 的 `HTTP_URL` 改成自己的服务地址后再构建。模拟器：
+真机把 `app.toml` 的 `HTTP_URL` 改成设备可访问的服务地址后再构建。无窗口测试请在[模拟器源码](development-kit.md#使用本地模拟器)根目录运行以下命令，将 `APP.ast` 替换为已构建的包路径。默认回环地址要求服务与模拟器运行在同一主机。
 
 ```bash
-node src/cli.js <应用>.ast --network
+node src/cli.js APP.ast --network
 ```
 
-续传示例是 `apps/http-resume`。
+从 SDK 根目录逐个构建时，包分别位于 `apps/http-fetch/dist/xtensa/aster.http.fetch.ast` 和 `apps/http-download/dist/xtensa/aster.http.download.ast`。另见[断点续传示例](../apps/http-resume/README.md)。

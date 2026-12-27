@@ -1,10 +1,10 @@
 # Aster APP SDK 开发手册（AI 可直接使用）
 
-日常开发按 CPU 架构创建工程，例如 `aster init my-app --template hello --id com.example.hello --target riscv`，之后执行 `aster build my-app`。在立创 ESP32-S3 实战派上选 `xtensa`，在鱼鹰光电 P4C5 和 FAKE POD NANO PRO 上选 `riscv`。可通过串口部署。使用支持 ABI 5.0 的模拟器时，可用 `aster sim --profile osptek-p4 --app 工程目录` 在桌面调试。模拟器执行 WASM，实机执行对应架构的 AOT。串口 `aster deploy` 传输一个已构建的 AST，包内 `assets` 随包安装。商城可额外安装独立资源树；桌面 `aster sim --resources` 可将同一资源树导入虚拟 SD。详见[开发包使用说明](使用说明.md)。
+适用版本：SDK ABI **5.0.0**。本手册适用于 SDK 5.0.2。用 `aster --version-json` 分别读取 `sdk_version` 和 `abi`。SDK 5.0.0 和 5.0.1 构建的 ABI 5 应用仍可使用。ABI 4.x 工程需要从源码重新编译，详见[迁移步骤、服务域与实时 PCM](services.md)。
 
-适用版本：SDK ABI **5.0.0**。应用 CPU 目标为 **xtensa**（ESP32-S3）与 **riscv**（ESP32-P4、ESP32-S31，RV32 ILP32F）。源码契约见 `contract/lock.json`。运行前检查[配套组件](development-kit.md)是否支持本版 ABI。旧版包必须从源码重新编译。
+应用包含 `<aster/aster.h>`，使用具名 C 接口。SDK 按系统、存储、硬件、图形、媒体和网络六个域选择 WASM 入口。应用只导入实际使用的域。`contract/lock.json` 记录契约版本。升级开发工具时不要把补丁版本填入 `app.toml` 的 `abi` 或 `abi_min`。
 
-SDK 头文件和辅助库提供具名 C 接口，按系统、存储、硬件、图形、媒体和网络六个域选择 WASM 入口。已有工程先读[迁移步骤、服务域和实时 PCM 输出](services.md)，再按本手册检查配置、生命周期、资源和设备能力。
+应用按 CPU 架构构建。立创 ESP32-S3 实战派选择 `xtensa`，鱼鹰光电 P4C5 和 FAKE POD NANO PRO 选择 `riscv`（RV32 ILP32F）。固件按开发板选择，参见[三款完整镜像及空卡离线资源](development-kit.md)。串口 `aster deploy` 传输单个已构建的 AST，`assets` 随包安装。商城可另装独立资源树，桌面调试可用 `--resources` 指定资源目录。
 
 “只读手册”指开发知识的来源；仍需能创建文件、执行构建命令和查看构建/设备日志。命令执行不等于读取工具源码。本文不能替代本机 SDK 安装包、编译器和设备固件。不要将本文用于不同 ABI 的 SDK；升级 SDK 时应同步升级手册。
 
@@ -22,10 +22,16 @@ SDK 头文件和辅助库提供具名 C 接口，按系统、存储、硬件、�
 - [10. 构建、部署与排错](#10-构建部署与排错)
 - [11. SDK C 辅助库参考](#11-sdk-c-辅助库参考)
 - [12. 公开 ABI 参考](#12-公开-abi-参考)
-- [服务域路由与实时 PCM](services.md)
-- [16. HTTP/HTTPS](#16-httphttps)
+- [回调期限与故障恢复](#回调期限与故障恢复) · [安装与升级](#app-安装和升级失败处理)
 - [13. Scene、布局与控件（G7）](#13-scene布局与控件g7)
 - [14. 字体与图片质量（G8）](#14-字体与图片质量g8)
+- [15. TCP/UDP 网络通信](#15-tcpudp-网络通信)
+- [16. HTTP/HTTPS](#16-httphttps)
+- [17. MP3 网络流输入](#17-mp3-网络流输入)
+- [18. MQTT/MQTTS](#18-mqttmqtts)
+- [19. WebSocket/WSS](#19-websocketwss)
+- [服务域路由与实时 PCM](services.md) · [文件关联、消息与输入法](launch.md) · [相机](#相机)
+- [连续麦克风](#连续麦克风) · [可选系统播放器](#可选系统播放器) · [图形加速和 APP CLI](#图形加速和-app-cli)
 
 ## 1. 给 AI 的开发约定
 
@@ -52,10 +58,11 @@ APP 是 freestanding **C → WASM/AOT** 模块，不是 Zephyr 工程，没有 `
 
 ### Linux x86_64
 
-当前 Linux 便携发布包需要 Python 3.12，自带 Python 依赖、WASM 编译器与 Xtensa AOT 编译器。完整解压后，在 SDK 根目录执行：
+当前 Linux 便携发布包需要 Python 3.12，自带 Python 依赖、WASM 编译器和 Xtensa、RISC-V 两套 AOT 编译器。完整解压后，在 SDK 根目录执行：
 
 ```bash
 cd /absolute/path/to/aster-sdk
+./aster --version
 ./aster install
 source ./env.sh
 aster doctor
@@ -73,6 +80,7 @@ PowerShell：
 
 ```powershell
 cd C:\absolute\path\to\aster-sdk
+.\aster.exe --version
 .\aster.exe install
 . .\env.ps1
 aster doctor
@@ -91,14 +99,25 @@ aster init my-counter --template hello --id com.example.counter --name "Counter"
 cd my-counter
 ```
 
-目的目录必须不存在。`hello` 是最小模板；`swipe-game` 是带滑动与音效的游戏模板。生成后用第 4 节完整替换 `app.toml`、`src/main.c`，无需查看模板内容。也可直接创建第 3 节的目录和这两个文件。
+目的目录必须不存在。`hello` 是最小模板，`swipe-game` 演示滑动与音效，`scene-list` 演示滚动设置列表。生成后用第 4 节完整替换 `app.toml`、`src/main.c`，无需查看模板内容。也可直接创建第 3 节的目录和这两个文件。
 
 ```text
 aster build
 aster verify dist/xtensa/com.example.counter.ast --target xtensa
 ```
 
-构建默认遵循 `app.toml` 的 `aot`，可用 `aster build --aot` 强制 AOT，或 `aster build --no-aot` 为模拟器/主机测试生成 WASM 包。真实设备只接受并运行匹配 CPU 的 AOT；不支持 WASM 解释执行或自动回退。指定其他目标用 `--target TARGET`；目标选择优先级为命令行、项目 `[sdk].target`、`ASTER_TARGET` 环境变量、唯一已安装目标。
+构建默认遵循 `app.toml` 的 `aot`，可用 `aster build --aot` 强制 AOT，或 `aster build --no-aot` 为模拟器/主机测试生成 WASM 包。真实设备只接受并运行匹配 CPU 的 AOT；不支持 WASM 解释执行或自动回退。指定其他目标用 `--target TARGET`；未指定 `--hardware` 时，依次采用命令行 `--target`、项目 `[sdk].target`、`ASTER_TARGET`、SDK 默认目标。当前双架构 SDK 默认选 `xtensa`。
+
+### 桌面调试
+
+先按[本地模拟器说明](development-kit.md#使用本地模拟器)构建 ABI 5 模拟器，设置 `ASTER_SIM_ROOT`。SDK 5.0.2 没有绑定桌面二进制。下面示例在刚构建的 `my-counter` 工程中运行。
+
+```text
+aster sim --help
+aster sim --profile lckfb-s3 --app dist/xtensa/com.example.counter.ast
+```
+
+模拟器执行 WASM，可检查布局、事件和回调。实机执行匹配架构的 AOT，帧率、内存、外设及稳定性须单独验证。
 
 ## 3. 工程和配置
 
@@ -607,7 +626,7 @@ if (cue > 0) aster_audio_effect_unload((uint32_t)cue);
 
 上例路径长度 23，也可以统一用 strlen 防止改文件名后漏改长度。volume 范围 0–100；get_volume 返回该数值或负错误。seek 参数毫秒，MP3 为近似定位。get_lyrics 返回 UTF-8 字节数，不保证 NUL，准备 `capacity-1` 并手动终止。
 
-record 需要 AUDIO_INPUT，填满指定 PCM 缓冲前会阻塞；根据 get_info 计算时长，避免把数秒大录音放在小栈。持续录音使用采集会话。旧 aster_audio_play/start 已删除，不能使用。
+record 需要 `audio-in` 能力和 `mic` 权限，填满指定 PCM 缓冲前会阻塞；根据 get_info 计算时长，避免把数秒大录音放在小栈。持续录音使用采集会话。旧 aster_audio_play/start 已删除，不能使用。
 
 ### 连续音效
 
@@ -699,7 +718,14 @@ SDK 自带 `apps/imucube`：30 FPS 六轴采样、彩色 3D 立方体、重力�
 
 ### 相机
 
-先 cam_info 获取 w/h，再准备至少 w*h*2 字节缓冲，cam_read 取得 RGB565 单帧。读取会阻塞 APP 回调，参考设备可能需 1–2 秒；按按钮触发，避免每帧调用。没有公开视频预览流 API。相机缓冲过大时先评估 2 MiB 线性内存上限，不要随意增加 max_memory。
+读取相机帧需 `camera` 能力和同名权限。`aster_cam_info(&w, &h)` 可在未授权时查询几何尺寸。检查尺寸和乘法溢出后，为单帧 RGB565 至少预留 `w × h × 2` 字节。`aster_cam_read(buf, size)` 为同步单帧接口，不要在每帧回调中反复阻塞读取。
+
+连续预览使用硬件域的 `ASTER_SVC_CAMERA_STREAM`（服务 17，版本 1.0）。先用 `aster_svc_query(ASTER_SVC_CAMERA_STREAM, ASTER_SVC_MAJOR, 0, &info)` 检查支持情况，`info` 的类型为 `aster_svc_info_t`，无后端时处理 `ASTER_ENOTSUP`。接口和数据布局见 [camera.h](../include/aster/camera.h)。
+
+1. 调用 `aster_cam_stream_open(max_fps, &handle)`，帧率上限可填 1 至 30。成功时返回 `ASTER_OK` 并写入非零句柄。每台相机限一个会话。
+2. 用 `aster_cam_stream_status(handle, &status)` 查询 `width`、`height`、`frame_bytes` 和 `ready`。按 `frame_bytes` 配置缓冲区，结合第 3 节评估图像和应用画布的总开销。
+3. 在后续事件中用 `aster_cam_stream_read(handle, buf, capacity, &frame)` 消费最新一帧，图像缓冲与帧描述不能重叠。`ASTER_EAGAIN` 表示等待下次事件，避免忙轮询。`frame.dropped` 统计尚未读取就被覆盖的帧。
+4. 遇到终止错误、撤权或退出预览时调用 `aster_cam_stream_close(handle)`。即使已撤权也能关闭句柄。
 
 ## 9. 系统能力与其他接口
 
@@ -734,14 +760,16 @@ aster verify dist/xtensa/com.example.counter.ast --target xtensa
 
 部署前确认设备支持 ABI 5.0、目标 AOT 配置和应用所需的能力，并备好可用 SD 卡及系统字体。部署应用不会更新整机固件。
 
-自动端口发现：
+先查看串口的 USB 连接标识，再用实际端口探测板型。以下为立创 S3 示例。
 
 ```text
 aster ports
-aster run
+aster probe --hardware lckfb-s3 --port PORT
 ```
 
-新固件的文件传输、安装与启动共用 shell 串口。部署目标是平台 `xtensa`，端口由 `--port` 给出，不从板号推断：
+核对当前设备上报的 `board`、`abi`、`target`、`sd` 和 `caps`。同型号多块板的 `board` 可能相同，还需核对 USB 标识或物理连接。
+
+以下三种操作按需选择一种，先退出正在运行的应用并回到桌面。
 
 ```text
 aster run --port <串口>
@@ -751,7 +779,9 @@ aster deploy dist/xtensa/com.example.counter.ast --target xtensa --port <串口>
 
 `--port` 使用系统枚举到的串口。握手包含 `serial=shared` 时，安装和运行使用同一连接。run 会构建、部署并启动；deploy 只装包，加上 `--run` 才启动。
 
-调试与截图：
+P4C5 的应用用 `--target riscv` 构建。使用支持 `reuse=1` 的固件时，可以给 `run` 或 `deploy` 加 `--reuse-assets`，在设备上逐文件校验并复用 AST 内未变的资源。操作条件与完整包回退见[串行资源复用](sdk-cli.md#可选的串行资源复用)。独立控制台参见[串口传输](serial-console-transfer.md)。
+
+调试和截图可用以下命令。启用触摸注入的开发固件可按[触摸回放](touch-replay.md)重复操作。使用 [aster diagnose](diagnose.md) 离线检查已有的回调超时、异常退出和内存记录。
 
 ```text
 aster probe --port <串口> --target xtensa
@@ -768,7 +798,7 @@ aster screenshot screen.png --console <串口>
 
 - 找不到 aster：重新激活 SDK 的 env.sh/env.ps1/env.cmd；路径含空格时引用完整路径。
 - doctor 缺依赖或编译器：完成 SDK install，使用与当前系统匹配的发布包。不要自行修改工具脚本绕过检查。
-- init 失败/ENOMEM：检查实际尺寸、表面和大数组预算、heap/initial/max/stack，不在栈上存整帧，不盲目越过目标 2 MiB 上限。
+- init 失败/ENOMEM：检查实际尺寸、表面和大数组预算、heap/initial/max/stack，不在栈上存整帧，按第 3 节和板级预算检查线性内存与实际最大连续空闲块。
 - capability 或 permission 错误：requires 是硬件需求，permissions 是访问授权；按第 3 节精确拼写。
 - 导入不允许：使用本文接口，不调用标准库里未承诺的功能；不能靠 --allow-undefined 将不存在的服务变成可用服务。
 - 只有 init 日志无首帧：检查 init 是否阻塞、是否返回错误，检查音乐/录音/相机调用；把耗时操作移出初始化，逐项记录前后日志。
@@ -1618,7 +1648,7 @@ int32_t aster_gfx_bmp_free(uint32_t handle);
 #define ASTER_FONT_CAPTION_ASC 17
 ```
 
-## 13. 手册维护约定
+## 手册维护约定
 
 公开 ABI、模板、CLI、资源或目标限制变化时，请同步更新本文和[服务调用指南](services.md)。用正文示例实际构建并验证包，再对相关设备单独验收。
 
@@ -1640,7 +1670,7 @@ Linux/WSL 原生 USB Serial/JTAG 的设备工具关闭 HUPCL，避免关闭串�
 
 ### SDK 升级与发布兼容性
 
-升级到 ABI 5.0 时，旧项目和已安装应用均需从源码重编。发布 SDK 时同步交付新版设备工具、本文、[服务调用指南](services.md) 和 `.agents/skills/aster-app-development/SKILL.md`，保留相对目录结构。Windows 发布 EXE 须从更新后的工具源码重新生成。
+从 ABI 4.x 迁移时，应用须从源码重编并重新安装。SDK 5.0.0 至 5.0.2 共用 ABI 5.0.0。发布 SDK 时同步交付新版设备工具、本文、[服务调用指南](services.md) 和 `.agents/skills/aster-app-development/SKILL.md`，保留相对目录结构。Windows 发布 EXE 须从更新后的工具源码重新生成。
 
 ## 绘制提交与性能测量
 
@@ -1855,17 +1885,17 @@ python /absolute/path/to/aster-sdk/tools/prepare_image.py transparent.png images
 SDK 的 `aster_network_*`、`aster_http_*`、`aster_mqtt_*` 和 `aster_ws_*` 由客户端库转到 `aster_net_*`，通过 `env.aster_net_call` 调用网络通信服务。
 
 
-`app.toml`设置`abi="5.0.0"`、`abi_min="5.0"`、`requires=["network"]`、`permissions=["net"]`。`wifi`权限只用于修改无线连接，不隐式授予网络通信。系统设置先联网，网络接口不会扫描、配网或重连路由器。
+`app.toml`设置`abi="5.0.0"`、`abi_min="5.0"`、`requires=["network"]`、`permissions=["net"]`。`wifi` 权限用于扫描和管理无线连接，不能代替 `net` 权限。系统设置先联网，网络接口不会扫描、配网或重连路由器。
 
 ```bash
-python tools/aster.py build apps/network-echo --target xtensa
-python tools/aster.py verify apps/network-echo/dist/xtensa/aster.network.echo.ast --target xtensa
-python tools/aster.py deploy apps/network-echo/dist/xtensa/aster.network.echo.ast --target xtensa --port auto --run
+aster build apps/network-echo --target xtensa
+aster verify apps/network-echo/dist/xtensa/aster.network.echo.ast --target xtensa
+aster deploy apps/network-echo/dist/xtensa/aster.network.echo.ast --target xtensa --port PORT --run
 ```
 
-电脑运行`node tools/network_echo_server.cjs`。真机与电脑连接同一局域网，并把示例app.toml的`NETWORK_HOST`改为电脑的局域网IPv4。WSL NAT环境可以在Windows运行Node服务器、由WSL通过串口部署；连接目标必须是开发板能访问的Windows局域网地址。
+在 SDK 根目录另开终端运行 `node tools/network_echo_server.cjs`。真机与电脑连接同一受信任的局域网，先把示例 `app.toml` 的 `NETWORK_HOST` 改为电脑的局域网 IPv4，再构建。将 `PORT` 换成实测端口。WSL NAT环境可以在Windows运行Node服务器、由WSL通过串口部署；连接目标必须是开发板能访问的Windows局域网地址。
 
-模拟器保持127.0.0.1，运行`node src/cli.js APP.ast --network`，或Windows模拟器带相同参数。`--wifi`只模拟无线状态，不启用真实socket；`--network`启用宿主机实际IPv4连接。真实网络不能与确定性replay同时使用。模拟器复现两槽和数据队列等API限制，不模拟ESP32无线时延、信号、电源或两套堆占用。
+无窗口测试在 ABI 5 模拟器源码根目录中运行 `node src/cli.js APP.ast --network`，本机测试服务可用 `127.0.0.1`。`--wifi` 只模拟无线状态，`--network` 启用宿主机真实 IPv4 通信，不能与确定性回放同时使用。该命令和 `aster sim` 桌面入口的参数各自独立。模拟器覆盖连接槽和数据队列的 API 限制，实机还需检查无线时延、电源及内存占用。
 
 ### 接口规则
 
@@ -2284,7 +2314,7 @@ MP3 按源采样率输出（8–48 kHz）。录音格式以 `aster_audio_get_inf
 
 ## 18. MQTT/MQTTS
 
-工程设置 `abi="5.0.0"`、`abi_min="5.0"`、`requires=["mqtt","network"]`、`permissions=["net"]`；MQTTS 另需 `tls` 能力。模拟器需 `--network`，使用系统真实时间，不支持确定性 replay 中的真实网络。底层通过 SDK 的 `aster_net_*` 调用统一网络服务。
+工程设置 `abi="5.0.0"`、`abi_min="5.0"`、`requires=["mqtt","network"]`、`permissions=["net"]`；MQTTS 另需 `tls` 能力。无窗口模拟器执行 `node src/cli.js APP.ast --network`，使用系统真实时间，不支持确定性 replay 中的真实网络。底层通过 SDK 的 `aster_net_*` 调用统一网络服务。
 
 公开类型、常量和签名如下，所有返回值采用第 15 节稳定错误域，禁止使用平台 errno：
 
@@ -2391,7 +2421,7 @@ int32_t aster_mqtt_close(uint32_t handle);
 
 ## 19. WebSocket/WSS
 
-工程设置 `abi="5.0.0"`、`abi_min="5.0"`、`requires=["websocket","network"]`、`permissions=["net"]`；WSS 另需 `tls` 能力。模拟器需 `--network`，使用系统真实时间，不支持确定性 replay 中的真实网络。底层通过 SDK 的 `aster_net_*` 调用统一网络服务。
+工程设置 `abi="5.0.0"`、`abi_min="5.0"`、`requires=["websocket","network"]`、`permissions=["net"]`；WSS 另需 `tls` 能力。无窗口模拟器执行 `node src/cli.js APP.ast --network`，使用系统真实时间，不支持确定性 replay 中的真实网络。底层通过 SDK 的 `aster_net_*` 调用统一网络服务。
 
 公开类型、常量和签名如下，所有返回值采用第 15 节稳定错误域，禁止使用平台 errno：
 
@@ -2494,7 +2524,7 @@ int32_t aster_ws_close(uint32_t handle);
 
 配额与边界：全设备只有一个 WebSocket 客户端（与诊断 CLI 共用），占用时 connect 返回明确错误而不是排队；它的 TCP 连接与 HTTP/MQTT/TCP-UDP/CLI 共用两个全局传输名额，WSS 与 HTTPS/MQTTS 共用一个已验证 TLS 名额。单条消息最大 4096 字节；不能依据远端声明的长度分配缓存，超限在帧头阶段拒绝。证书由设备管理员信任源校验，APP 无跳过校验选项；WSS 需要已同步的时钟。
 
-完整工程见 `apps/ws-echo`。模拟器默认连 `127.0.0.1:17880`。真机把 URL 改成设备能访问的地址。当前 ABI 为 5.0.0。
+完整工程见 `apps/ws-echo`。模拟器默认连 `127.0.0.1:17880`。真机把 `WS_HOST` 和 `WS_PORT` 改成设备能访问的服务地址和端口后再构建。当前 ABI 为 5.0.0。
 
 
 ## 内存音效加载
@@ -2514,7 +2544,7 @@ aster_system_info_t info = { .size = sizeof(info), .version = 1 };
 int32_t result = aster_system_get_info(&info, sizeof(info));
 ```
 
-商城发布时应联合检查 `board`、AOT 目标、ABI、能力及显示尺寸；CPU 架构相同不能代替板级兼容验证。模拟器报告 `platform=simulator`、`board=aster.simulator`，使用 WASM 发布变体。
+商城发布时应联合检查 `board`、AOT 目标、ABI、能力及显示尺寸。模拟器运行包内的 WASM，测试兼容性时须另核对模拟的设备身份与能力，并在目标板检查 AOT。ABI 5 首发商城 0.3.11 使用[独立官方源](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json)，见[静态分发说明](github-distribution.md)。
 
 新增 `aster_appmgr_install(package, package_len, resources, resources_len)`，要求 `appmgr`、`fs`、`kv` 三项权限。两个路径都必须位于调用者自己的 `/data` 沙箱中，分别指向完整 AST 文件与外部资源目录；调用前关闭下载文件并验证摘要。资源目录内的相对路径映射到被安装应用的 `/assets`。
 
@@ -2677,11 +2707,11 @@ requires = ["display", "touch", "media-player"]
 
 ## 连续麦克风
 
-APP 在 manifest 中设置 `abi_min = "5.0"` 并声明 `audio-in`。`aster_audio_capture_open(&info, sizeof(info))` 成功返回正数句柄，并填写实际采样率、声道数和位宽。没有输入设备返回 `ASTER_ENODEV`，缺少连续采集实现返回 `ASTER_ENOTSUP`，音频硬件被占用返回 `ASTER_EBUSY`。
+APP 在清单中设置 `abi_min = "5.0"`，声明 `audio-in` 能力和 `mic` 权限。`aster_audio_capture_open(&info, sizeof(info))` 成功返回正数句柄，并填写实际采样率、声道数和位宽。没有输入设备返回 `ASTER_ENODEV`，缺少连续采集实现返回 `ASTER_ENOTSUP`，音频硬件被占用返回 `ASTER_EBUSY`。
 
 每帧调用 `aster_audio_capture_read(handle, buf, sizeof(buf))`，每次提供整数个 PCM 帧的空间。正数是本次字节数，拷贝后由 APP 持有。返回 `ASTER_EAGAIN` 时让出控制，等下一帧。采集设备按自己的采样时钟持续运行。正常停止先调 `aster_audio_capture_finish(handle)`，继续读到 0，再调 `aster_audio_capture_close(handle)`。缓冲溢出时可以先读完连续有效的数据，随后收到 `ASTER_ENOSPC`。中途退出可以直接 close 丢弃尾部，运行时会在 APP 卸载时兜底释放。
 
-录制 WAV 按采样数计算时长，最终回填 RIFF 和 data 长度。存放到 SD 公共目录需要 `fs` 和 `sd` 权限。桌面模拟器通过 `--pcm-input` 提供测试音频，实机参数以 open 返回的格式为准。
+录制 WAV 按采样数计算时长，最终回填 RIFF 和 data 长度。存放到 SD 公共目录需要 `fs` 和 `sd` 权限。无窗口模拟器测试可在模拟器源码目录运行 `node src/cli.js APP.ast --pcm-input FILE`。输入文件为 44100 Hz、双声道的 S16LE 裸 PCM 数据，实机参数以打开会话时返回的格式为准。
 
 
 ## 图形加速和 APP CLI

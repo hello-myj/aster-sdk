@@ -27,6 +27,29 @@ class DocumentationTests(unittest.TestCase):
     def test_current_docs_match_real_contract(self):
         check_docs.check()
 
+    def test_examples_and_templates_match_their_manifests(self):
+        for base in ('apps', 'templates'):
+            sample = self.root / base / 'example'
+            sample.mkdir(parents=True)
+            (sample / 'app.toml').write_text('[app]\nabi_min = "3.7"\n')
+            readme = sample / 'README.md'
+            for old in ('最低 ABI 为 `3.2`', '最低 ABI 3.6'):
+                readme.write_text(old, encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'app.toml'):
+                    check_docs.check(self.root)
+            readme.write_text('最低 ABI 为 `3.7`', encoding='utf-8')
+            check_docs.check(self.root)
+
+    def test_skill_version_and_simulator_profile(self):
+        skill = self.root / '.agents/skills/aster-app-development/SKILL.md'
+        skill.parent.mkdir(parents=True)
+        for old in ('SDK 0.0.0', 'aster sim --profile lckfb --app sample'):
+            skill.write_text(old, encoding='utf-8')
+            with self.assertRaises(ValueError):
+                check_docs.check(self.root)
+        skill.write_text(f'SDK {check_docs.SDK_VERSION}\naster sim --profile lckfb-s3', encoding='utf-8')
+        check_docs.check(self.root)
+
     def test_cpu_commands_pass_but_board_targets_and_paths_fail(self):
         self.document('aster build APP --target xtensa\n当前 ABI 为 3.7.0。')
         check_docs.check(self.root)
