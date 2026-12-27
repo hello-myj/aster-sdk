@@ -1,12 +1,12 @@
 # 统一 SDK 命令（Windows / Linux）
 
-SDK 提供 `aster` 命令。项目只需要 `app.toml`、源代码和素材。当前 ABI 为 5.0.0。SDK 5.0.2 可以直接使用 SDK 5.0.0 和 5.0.1 编译的 ABI 5 包。从 ABI 4.x 迁移时，按[迁移步骤](services.md)更新工程并重新构建。
+SDK 提供 `aster` 命令。项目只需要 `app.toml`、源代码和素材。当前 ABI 为 5.0.0。SDK 5.0.3 可以直接使用 SDK 5.0.0 至 5.0.2 编译的 ABI 5 包。从 ABI 4.x 迁移时，按[迁移步骤](services.md)更新工程并重新构建。
 
 ## 版本、固件和本地模拟器
 
 - `aster --version` 同时显示 SDK 版本与 ABI。自动化可读取 `aster --version-json` 中的 `sdk_version`、`abi`、`commit` 和 `build_id`。混用不同发行版的工具可能导致构建或部署失败。
-- `aster firmware list` 列出 SDK 5.0.2 固定的三款固件。`aster firmware download --board lckfb-s3 --output images` 只下载并校验立创 S3 完整镜像。刷机、空卡准备及离线资源见[配套组件](development-kit.md)。应用开发通常无需刷机。
-- 桌面模拟器通过 `ASTER_SIM_ROOT` 使用本地 ABI 5 源码。按[本地模拟器](development-kit.md#使用本地模拟器)准备依赖和桌面核心后运行 `aster sim --help`。SDK 5.0.2 不绑定桌面二进制。
+- `aster firmware list` 列出固件 5.0.1 的三种整机镜像。`aster firmware download --board lckfb-s3 --output images` 只下载并校验立创 S3 完整镜像。刷机、空卡准备及离线资源见[配套组件](development-kit.md)。应用开发通常无需刷机。
+- 桌面模拟器通过 `ASTER_SIM_ROOT` 使用本地 ABI 5 源码。按[本地模拟器](development-kit.md#使用本地模拟器)准备依赖和桌面核心后运行 `aster sim --help`。SDK 5.0.3 不绑定桌面二进制。
 
 ## Linux 安装与环境
 
@@ -34,7 +34,7 @@ cd <SDK目录>
 aster doctor
 ```
 
-`--add-path` 更新当前用户 PATH，不要求管理员权限；新开的终端生效。PowerShell 当前终端使用 `. .\env.ps1`；CMD 使用 `call env.cmd`。移动安装目录后，请在新位置重新执行安装并删除旧 PATH 项。
+`--add-path` 更新当前用户 PATH，新开的终端生效。PowerShell 当前终端使用 `. .\env.ps1`，CMD 使用 `call env.cmd`。若安装了多套 SDK，请按 [Windows 版本检查](windows-tools.md#核对默认命令)确认实际执行的是哪一套。
 
 开发 SDK 源码时，也可使用 `bin\aster.cmd`（优先调用 `dist\windows\aster.exe`，没有 EXE 时调用 Python 3.11+）；源码依赖环境使用 `.venv-windows`，与 Linux 的 venv 分开。源码方式需要本机 Windows wasi-sdk 和 AOT 编译器，便携 SDK 已包含这些工具。[便携 SDK 打包说明](release.md)
 

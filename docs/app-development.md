@@ -1,6 +1,6 @@
 # Aster APP SDK 开发手册（AI 可直接使用）
 
-适用版本：SDK ABI **5.0.0**。本手册适用于 SDK 5.0.2。用 `aster --version-json` 分别读取 `sdk_version` 和 `abi`。SDK 5.0.0 和 5.0.1 构建的 ABI 5 应用仍可使用。ABI 4.x 工程需要从源码重新编译，详见[迁移步骤、服务域与实时 PCM](services.md)。
+本手册适用于 SDK 5.0.3，当前 ABI 为 5.0.0。用 `aster --version-json` 分别读取 `sdk_version` 和 `abi`。SDK 5.0.0 至 5.0.2 构建的 ABI 5 应用仍可使用。ABI 4.x 工程需要从源码重新编译，详见[迁移步骤、服务域与实时 PCM](services.md)。
 
 应用包含 `<aster/aster.h>`，使用具名 C 接口。SDK 按系统、存储、硬件、图形、媒体和网络六个域选择 WASM 入口。应用只导入实际使用的域。`contract/lock.json` 记录契约版本。升级开发工具时不要把补丁版本填入 `app.toml` 的 `abi` 或 `abi_min`。
 
@@ -110,7 +110,7 @@ aster verify dist/xtensa/com.example.counter.ast --target xtensa
 
 ### 桌面调试
 
-先按[本地模拟器说明](development-kit.md#使用本地模拟器)构建 ABI 5 模拟器，设置 `ASTER_SIM_ROOT`。SDK 5.0.2 没有绑定桌面二进制。下面示例在刚构建的 `my-counter` 工程中运行。
+先按[本地模拟器说明](development-kit.md#使用本地模拟器)构建 ABI 5 模拟器，设置 `ASTER_SIM_ROOT`。SDK 5.0.3 没有绑定桌面二进制。下面示例在刚构建的 `my-counter` 工程中运行。
 
 ```text
 aster sim --help
@@ -1670,7 +1670,9 @@ Linux/WSL 原生 USB Serial/JTAG 的设备工具关闭 HUPCL，避免关闭串�
 
 ### SDK 升级与发布兼容性
 
-从 ABI 4.x 迁移时，应用须从源码重编并重新安装。SDK 5.0.0 至 5.0.2 共用 ABI 5.0.0。发布 SDK 时同步交付新版设备工具、本文、[服务调用指南](services.md) 和 `.agents/skills/aster-app-development/SKILL.md`，保留相对目录结构。Windows 发布 EXE 须从更新后的工具源码重新生成。
+从 ABI 4.x 迁移时，应用须从源码重编并重新安装。SDK 5.0.0 至 5.0.3 共用 ABI 5.0.0。SDK 5.0.3 改进电脑端的[串口续传](serial-console-transfer.md#传输与续传)，固件 5.0.1 修复 S31 的 USB 串口应答丢失问题。已有 ABI 5 应用无需为这两项更新重新编译。
+
+发布 SDK 时同步交付新版设备工具、本文、[服务调用指南](services.md) 和 `.agents/skills/aster-app-development/SKILL.md`，保留相对目录结构。Windows 便携包的三个 EXE、`runtime/` 和 `tools/` 必须来自同一次构建。
 
 ## 绘制提交与性能测量
 

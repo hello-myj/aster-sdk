@@ -1,6 +1,6 @@
 # 首次开机资源服务器
 
-一般用户可使用[固件 5.0.0](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0) 的联网引导或离线 SD 包。ABI 5 官方入口是 [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json)，首发资源版本为 `1.3.0`，商城版本为 `0.3.11`。以下步骤用于搭建独立的局域网初始化服务。
+一般用户可使用[固件 5.0.1](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.1) 的联网引导或离线 SD 包。ABI 5 官方入口是 [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json)，首发资源版本为 `1.3.0`，商城版本为 `0.3.11`。以下步骤用于搭建独立的局域网初始化服务。
 
 本地初始化需要针对设备上报的板型准备配置，商城程序按 RISC-V 或 Xtensa 选包。新增同架构配置不会改变 SDK 编译器；对外发布时由分发方为该板生成对应的首次开机清单。[设备引导](https://github.com/hello-myj/aster-firmware/blob/main/docs/first-boot-setup.md)
 

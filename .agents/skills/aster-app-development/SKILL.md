@@ -9,10 +9,12 @@ description: 使用 Aster SDK 开发 ABI 5.0 的 C、WASM 和 AOT 应用。适�
 
 ## 核对版本和目标
 
-- 用 `aster --version-json` 分别读取 `sdk_version` 与 `abi`。本版为 SDK 5.0.2。当前 ABI 为 5.0.0，清单写 `abi = "5.0.0"`、`abi_min = "5.0"`。SDK 5.0.0 和 5.0.1 编译的 ABI 5 应用仍可用。ABI 4.x 的应用和含旧导入的静态库按[迁移指南](../../../docs/services.md)从源码重编。
+- 用 `aster --version-json` 分别读取 `sdk_version` 与 `abi`。本版为 SDK 5.0.3。当前 ABI 为 5.0.0，清单写 `abi = "5.0.0"`、`abi_min = "5.0"`。SDK 5.0.0 至 5.0.2 编译的 ABI 5 应用仍可用。ABI 4.x 的应用和含旧导入的静态库按[迁移指南](../../../docs/services.md)从源码重编。
 - 保留已有工程的 ID、业务代码和 `[sdk].target`。立创 ESP32-S3 实战派用 `xtensa`，P4C5 和 FAKE POD S31 用 `riscv`。相同 CPU 和 AOT 配置下仍要检查实际能力。`aster_display_get_info` 提供布局尺寸，`aster_system_has_feature` 返回正值才表示可用。
 - 必需能力写入 `requires`，可降级能力写入 `optional`，访问权限单独写入 `permissions`。通用应用省略 `supported_boards`。专用应用按设备上报的 `board` 原值限制板型，例如 `aster.esp32s3.lckfb`。商城还可收窄分发范围。
-- 编译可用 `--hardware osptek-p4` 选择板型配置，包单独写入 `dist/riscv/osptek-p4/`。普通构建用 `--target`。只有固件命令按 `--board` 选择镜像。应用开发一般无需刷机。`aster firmware list` 列出固件 5.0.0 的三种镜像。新卡可用匹配架构的离线 SD 资源，或通过[独立的 ABI 5 商城入口](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json)初始化。首发商城为 0.3.11。
+- 编译可用 `--hardware osptek-p4` 选择板型配置，包单独写入 `dist/riscv/osptek-p4/`。普通构建用 `--target`。只有固件命令按 `--board` 选择镜像。应用开发一般无需刷机。`aster firmware list` 列出固件 5.0.1 的三种镜像。新卡可用匹配架构的离线 SD 资源，或通过[独立的 ABI 5 商城入口](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json)初始化。首发商城为 0.3.11。
+- S31 的 5.0.1 正式镜像开启 USB 读卡器。自行编译时，源码默认关闭此功能，需要时请启用[读卡器配置](../../../docs/development-kit.md#s31-的-usb-接口)。
+- Windows 有多套 SDK 时，用 `Get-Command aster -All` 和 `where.exe aster` 核对命令路径，再用 `aster --version-json` 确认实际版本。
 
 ## 创建和实现
 
@@ -38,7 +40,7 @@ aster verify my-app/dist/xtensa/com.example.hello.ast --target xtensa
 1. 先构建并核对包内 ABI、AOT 架构、`supported_boards` 和 `requires`。模拟器执行 WASM，设备运行 AOT。`--no-aot` 仅用于模拟或主机测试。
 2. 桌面调试需按[配套组件](../../../docs/development-kit.md)准备 ABI 5 模拟器源码、依赖和桌面核心，设置 `ASTER_SIM_ROOT`，执行 `aster sim --help`。当前没有配套桌面二进制。用 `aster sim --profile lckfb-s3 --app my-app` 或 `--profile osptek-p4` 调试。独立资源目录可用 `--resources`。
 3. 用户要求真机部署时，先退出应用、返回桌面并关闭串口监视器。用 `aster ports` 查看连接标识，用 `aster probe --hardware lckfb-s3 --port PORT` 核对当前板型和 ABI，再运行 `aster deploy my-app/dist/xtensa/com.example.hello.ast --hardware lckfb-s3 --port PORT --run`。将 `PORT` 替换为实测端口。`serial=shared` 时只给 `--port`，双串口参见[串口传输](../../../docs/serial-console-transfer.md)。应用素材应通过 `assets` 打入一个 AST，商城可额外安装资源树。P4C5 上可选[已校验资源复用](../../../docs/sdk-cli.md#可选的串行资源复用)。
-4. 使用[断点续传](../../../docs/serial-console-transfer.md#传输与续传)时，交给 SDK 处理 `ACK`、`RESUME` 和偏移核对。等待设备同步期间不要重复发包。若缺少最终 `OK` 或安装回执，先查设备状态和已安装版本，不能据上传进度判定安装成功。
+4. [串口续传](../../../docs/serial-console-transfer.md#传输与续传)由 SDK 5.0.3 核对偏移并恢复传输。S31 的 USB 串口 `ACK` 丢失问题由固件 5.0.1 修复。等待设备同步时不要重复发包。若缺少最终 `OK` 或安装回执，先查设备状态和已安装版本。
 5. 按需用[触摸回放](../../../docs/touch-replay.md)和[离线诊断](../../../docs/diagnose.md)复核应用行为。交付工程位置、构建命令、包路径、验证结果与未覆盖项。区分离线校验、模拟器测试和实机运行。
 
 如需单独部署此 Skill，请一并复制 `docs/` 和对应参考文件，保持相对路径或逐一更新文档链接。

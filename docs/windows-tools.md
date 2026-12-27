@@ -1,20 +1,36 @@
 # Windows 应用开发与设备工具
 
-SDK 5.0.2 的 Windows x64 便携包自带 Python 运行环境、WASM 编译器和 RISC-V、Xtensa 两套 AOT 工具。当前 ABI 为 5.0.0。普通应用开发无需 WSL、Visual Studio 或 LLVM。升级时请完整解压到新目录，保留三个 EXE 及配套文件。
+SDK 5.0.3 的 Windows x64 便携包自带 Python 运行环境、WASM 编译器和 RISC-V、Xtensa 两套 AOT 工具。当前 ABI 为 5.0.0。普通应用开发无需 WSL、Visual Studio 或 LLVM。升级时请完整解压到新目录，保留三个 EXE 及配套文件。
 
 ## 从开发包开始
 
 在解压目录用 PowerShell 运行以下命令。若已安装，可直接激活目标目录的 `env.ps1`。
 
 ```powershell
-.\aster.exe --version
-.\aster.exe install
+.\aster.exe --version-json
+.\aster.exe install --add-path
 . .\env.ps1
 aster doctor
 aster firmware list
 ```
 
-`aster --version-json` 的 `sdk_version` 和 `abi` 分别标识工具和应用契约。以下示例在一个尚未创建的目录中生成工程并为两种架构构建。
+`--add-path` 将 SDK 安装目录加入用户 PATH。只想在当前终端使用时可省略该选项，执行安装后仍要运行 `. .\env.ps1`。
+
+## 核对默认命令
+
+在 SDK 目录外新开 PowerShell，检查命令解析顺序和实际版本。
+
+```powershell
+Get-Command aster -All
+where.exe aster
+aster --version-json
+```
+
+`Get-Command` 会列出别名、函数和可执行文件，`where.exe` 会列出能找到的命令文件。确认 `sdk_version` 为 `5.0.3`、`abi` 为 `5.0.0`，并将 `build_id` 与新目录中 `.\aster.exe --version-json` 的结果对照。若仍启动旧版，检查同名别名或函数，以及系统和用户 PATH 的目录顺序。也可直接用新目录下的 EXE 完整路径运行。不要混用不同目录的三个工具。
+
+## 创建双架构工程
+
+以下示例在一个尚未创建的目录中生成工程并为两种架构构建。
 
 ```powershell
 aster init C:\work\my-app --template hello --id com.example.hello --target riscv
@@ -24,7 +40,7 @@ aster build C:\work\my-app --target xtensa --aot
 aster verify C:\work\my-app\dist\xtensa\com.example.hello.ast --target xtensa
 ```
 
-桌面调试需要[匹配 ABI 5 的模拟器源码](development-kit.md#使用本地模拟器)。设好 `ASTER_SIM_ROOT` 后用 `aster sim --profile osptek-p4 --app C:\work\my-app` 启动。SDK 5.0.2 没有绑定桌面二进制。
+桌面调试需要[匹配 ABI 5 的模拟器源码](development-kit.md#使用本地模拟器)。设好 `ASTER_SIM_ROOT` 后用 `aster sim --profile osptek-p4 --app C:\work\my-app` 启动。SDK 5.0.3 没有绑定桌面二进制。
 
 ## 安装应用和调试
 

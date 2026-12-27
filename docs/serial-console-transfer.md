@@ -23,8 +23,8 @@ aster shell --console <串口> aster sys info
 
 ASTERFS 3 使用 512 字节的停等式传输，命令头以单个 LF 结束。设备先写入 `.part`，核对完整文件的长度和 CRC32 后才发布。同一时间只能有一个上传。
 
-设备等待下一帧约 30 秒仍未收齐时，会同步临时文件并用 `RESUME` 报告已保存的字节数。当前源码将帧应答和小包最终确认的默认等待时间调整为 40 秒，为设备同步和回包留出时间。超过 1 MiB 的包在完整文件校验阶段默认等待 120 秒。等待期间请保持连接。
+**设备端。** 设备约 30 秒未收到下一帧数据时，会同步临时文件并用 `RESUME` 报告已保存的字节数。FAKE POD S31 固件 5.0.1 将完整的 `ACK` 直接写入 USB Serial/JTAG 发送队列。若应答未能入队，设备会同步文件并报告续传位置。见[实机复核](https://github.com/hello-myj/aster-firmware/blob/firmware-v5.0.1/docs/fakepod-s31-hifi-design.zh-CN.md#usb-串口续传复核)。
 
-已发布的 SDK 5.0.2 仍按原来的 30 秒等待帧应答，小包末帧等待 15 秒。排查超时时，可以用 `aster --version-json` 核对实际使用的 SDK 和构建标识。FAKE POD S31 的 USB 串口应答修复还需要[对应的固件改动](https://github.com/hello-myj/aster-firmware/blob/main/docs/fakepod-s31-hifi-design.zh-CN.md#usb-串口续传复核)。
+**电脑端。** SDK 5.0.3 默认等待帧应答 40 秒，给设备留出同步和回包时间。完整文件校验时，不超过 1 MiB 的包默认等待 40 秒，更大的包等待 120 秒。SDK 5.0.2 的帧应答和小包末帧等待时间分别为 30 秒和 15 秒。遇到超时可先用 `aster --version-json` 核对所用 SDK，再检查设备固件版本。
 
 收到 `RESUME` 后，SDK 重新核对设备，按设备确认的位置续传。位置允许回退，不能超过已经发送的长度。若串口短写、应答超时或设备回报的进度不一致，SDK 会停止本次上传。请等设备返回命令行后，核对板型、端口和 SD 卡状态再重试。

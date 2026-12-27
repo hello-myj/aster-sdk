@@ -1,28 +1,30 @@
 # Aster SDK
 
-[SDK 5.0.2 下载与发布说明](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.2) · [固件 5.0.0](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0) · [开发板和本地模拟器](docs/development-kit.md) · [开发 Skill](.agents/skills/aster-app-development/SKILL.md)
+[SDK 5.0.3 下载与发布说明](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.3) · [固件 5.0.1](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.1) · [开发板和本地模拟器](docs/development-kit.md) · [开发 Skill](.agents/skills/aster-app-development/SKILL.md)
 
 当前 ABI 为 5.0.0，CPU 目标为 `xtensa`（ESP32-S3）和 `riscv`（ESP32-P4、ESP32-S31）。应用包含 `<aster/aster.h>`，调用 `aster_*` C 接口。SDK 按系统、存储、硬件、图形、媒体和网络六个服务域选择 WASM 入口。应用只需导入实际用到的域。
 
-运行 `aster --version-json` 可分别查看工具版本 `sdk_version` 与应用契约 `abi`。**SDK 5.0.0 和 5.0.1 构建的 ABI 5 应用可继续使用。** 从 ABI 4.x 迁移时，先把 `app.toml` 的 `[app]` 更新为 `abi = "5.0.0"`、`abi_min = "5.0"`，再从源码重新生成依赖库、WASM、AOT 和安装包。只改版本字段无法更新导入表。见[迁移步骤、服务域路由与实时 PCM](docs/services.md)。
+运行 `aster --version-json` 可分别查看工具版本 `sdk_version` 与应用契约 `abi`。**SDK 5.0.0 至 5.0.2 构建的 ABI 5 应用可继续使用。** 从 ABI 4.x 迁移时，先把 `app.toml` 的 `[app]` 更新为 `abi = "5.0.0"`、`abi_min = "5.0"`，再从源码重新生成依赖库、WASM、AOT 和安装包。只改版本字段无法更新导入表。见[迁移步骤、服务域路由与实时 PCM](docs/services.md)。
 
 从[开发包使用说明](docs/使用说明.md)选择源码或便携包，再从 [APP 开发手册](docs/app-development.md)查询接口、权限和最低 ABI。每个示例 README 列出其清单声明的启动条件。
 
+SDK 5.0.3 改进[串口续传](docs/serial-console-transfer.md#传输与续传)和进度校验。固件 5.0.1 修复 FAKE POD S31 的 USB 串口应答丢失问题，S31 正式镜像同时启用 [USB 读卡器](docs/development-kit.md#s31-的-usb-接口)。
+
 ## 初始化设备
 
-`aster firmware list` 列出 SDK 5.0.2 固定的三种开发板完整镜像。先确认具体板型、芯片修订和实际端口。应用构建和安装无需更新固件。新卡可按设备提示联网初始化，也可从[固件 Release](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0) 获取匹配的离线 SD 包。切勿把空卡包直接覆盖到有存档的卡上。
+`aster firmware list` 列出固件 5.0.1 的三款开发板完整镜像。先确认具体板型、芯片修订和实际端口。应用构建和安装无需更新固件。新卡可按设备提示联网初始化，也可从[固件 Release](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.1) 获取匹配的离线 SD 包。切勿把空卡包直接覆盖到有存档的卡上。
 
 ABI 5 官方源是 [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json)，首次发布提供商城 0.3.11 和十份字体。ABI 4 设备继续使用原有入口。开发者可查阅[本地初始化服务](docs/setup-server.md)、[静态分发与自托管](docs/github-distribution.md)和[商城发布清单](https://github.com/hello-myj/aster-releases/blob/main/publication-abi5.json)。
 
 ## 桌面调试
 
-SDK 5.0.2 没有绑定 ABI 5 桌面二进制。先按[配套组件](docs/development-kit.md#使用本地模拟器)构建模拟器源码并设置 `ASTER_SIM_ROOT`。使用 `aster sim --profile osptek-p4 --app my-app` 或 `aster sim --profile lckfb-s3 --app my-app` 启动已构建的工程。模拟器运行 WASM，AOT 性能和设备能力需上板验证。
+SDK 5.0.3 没有绑定 ABI 5 桌面二进制。先按[配套组件](docs/development-kit.md#使用本地模拟器)构建模拟器源码并设置 `ASTER_SIM_ROOT`。使用 `aster sim --profile osptek-p4 --app my-app` 或 `aster sim --profile lckfb-s3 --app my-app` 启动已构建的工程。模拟器运行 WASM，AOT 性能和设备能力需上板验证。
 
 ## 设备回归
 
 [离线诊断](docs/diagnose.md)可从串口记录和回放结果中提取带行号的 JSON 报告，便于定位复位、回调超时、异常退出和内存变化。
 
-[串口触摸与 JSON 回放](docs/touch-replay.md)需要启用触摸注入的开发固件。设备与应用身份检查通过后，命令会逐步记录实际触点、耗时和检查点。另有[七个 P4C5 服务探针](https://github.com/hello-myj/aster-sdk/blob/sdk-v5.0.2/experimental/services/README.md)，涵盖低内存、权限、流式音频、异常终止和重开。
+[串口触摸与 JSON 回放](docs/touch-replay.md)需要启用触摸注入的开发固件。设备与应用身份检查通过后，命令会逐步记录实际触点、耗时和检查点。另有[七个 P4C5 服务探针](https://github.com/hello-myj/aster-sdk/blob/sdk-v5.0.3/experimental/services/README.md)，涵盖低内存、权限、流式音频、异常终止和重开。
 
 ## 选择 APP 架构
 
@@ -44,7 +46,10 @@ source ./env.sh
 ```powershell
 .\aster.exe install --add-path
 . .\env.ps1
+aster --version-json
 ```
+
+若仍显示旧版，请按 [Windows 版本检查](docs/windows-tools.md#核对默认命令)确认命令路径。
 
 ## 创建和运行
 

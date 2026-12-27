@@ -1,6 +1,6 @@
 # 发布开发包
 
-SDK 5.0.2 的当前 ABI 为 5.0.0。本版固定固件 `firmware-v5.0.0`，不绑定模拟器二进制。发布时将 `contract/lock.json` 的版本、`contract/api.json` 的 SHA256 与 `contract/release-family.json` 的组件信息逐项核对。配套组件尚未就绪时，按下文构建独立 SDK。[组件说明](development-kit.md) · [应用迁移](services.md)
+SDK 5.0.3 的当前 ABI 为 5.0.0。本版固定固件 `firmware-v5.0.1`，不绑定模拟器二进制。发布时将 `contract/lock.json` 的版本、`contract/api.json` 的 SHA256 与 `contract/release-family.json` 的组件信息逐项核对。配套组件尚未就绪时，按下文构建独立 SDK。[组件说明](development-kit.md) · [应用迁移](services.md)
 
 发布配置位于 `contract/release-family.json`。组件使用固定 Release URL、提交和 SHA256；本地开发包不需要固件源码。
 
@@ -42,7 +42,7 @@ Windows 验证会清除外部编译器和 WSL 覆盖配置，直接用包内 EXE
 
 1. 在 SDK 根目录运行 `python tools/check_docs.py` 和 `python -m unittest discover -s tests -v`。确认每个示例自己的说明与 `app.toml` 中的最低 ABI、能力和权限一致。
 2. 用更新后的源码同时构建 Windows 和 Linux 包。文档、模板、示例及 `.agents/skills/aster-app-development/SKILL.md` 都会影响 `build_id`。修改任一输入后，应重新构建并验证归档。离线说明保存在包根目录 `使用说明.md` 和 `docs/`，Skill 按相对路径加载手册。
-3. 从两个解压目录分别运行 `aster --version-json`，核对 `sdk_version`、`abi`、`commit` 和 `build_id`。核对 `aster firmware list` 与固件清单。在本版中，模拟器测试需要独立的源码和依赖。
+3. 对照源码提交核验包内 `tools/aster_send.py`、手册、Skill 和示例。分别运行两个包中的 `aster`、`aster-toolchain` 和 `aster-device`，为每个命令加上 `--version-json`，核对 `sdk_version`、`abi`、`commit` 和 `build_id`。用 `aster firmware list` 复核固件清单。
 4. 源码提交与归档验证完成后，记录 `release/manifest.json` 的 `source_revision`、`sdk_version`、`abi`、`tag` 以及 `assets`，在 `release/NOTES.md` 写明版本与验证范围。打标签前复核目标提交。
 
 发布附件清单包含文件大小、SHA256 与固定下载 URL。发布任务先校验文件，再创建 Release。已有同名 Release 不会覆盖。

@@ -37,7 +37,7 @@ Use an authorized `gh` login. The publisher validates the export, creates a draf
 
 ## Device maintenance
 
-- For an empty FAT32 card, follow the on-screen resource setup or use the matching [firmware 5.0.0 offline SD archive](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0). Do not unpack an empty-card archive over existing user files.
+- For an empty FAT32 card, follow the on-screen resource setup or use the matching [firmware 5.0.1 offline SD archive](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.1). Do not unpack an empty-card archive over existing user files.
 - A healthy installation may skip setup. Updating firmware alone can leave an older Store installed. An earlier ABI 5 Store may browse a custom catalog while still checking its own updates on the older channel. Install Store 0.3.11 for the correct CPU over serial or follow the [resource repair instructions](https://github.com/hello-myj/aster-releases/blob/main/docs/obs-distribution.md#device-setup-and-upgrades) with all applications stopped.
 - Store 0.3.11 recognizes the exact previous factory URL and keeps custom catalog URLs. Its own update checks use the built-in ABI 5 channel. Resource setup also records the setup plan's `market_url`. Check that value before running setup for a custom deployment.
 
